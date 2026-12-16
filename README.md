@@ -19,6 +19,13 @@ Every other app's zip can be installed by hand the same way.
 - Each app's zip lives in `downloads/` and is served by GitHub Pages. The zip holds one folder (`<Folder>/launch.sh`, `config.json`, ...) plus a `.shelf_version` file.
 - Garlic Store checks the zip's SHA-256 before unpacking it, then copies it over `App/<Folder>`. Files an app made itself (settings, saves) stay when it updates.
 
+## Leonida Map and its data
+
+Leonida Map's zip holds only the app. Its map, pins and photos come from
+[GTAVIMap by jeanropke](https://jeanropke.github.io/GTAVIMap/) and are downloaded on the Miyoo itself the first
+time the app starts (`tools/setup_data.sh`), for personal use. They are not in this repository. Leonida Map is
+unofficial and not affiliated with Rockstar Games or Take-Two Interactive.
+
 ## Adding or updating an app
 
 1. Add `apps/<id>/app.json` (name, folder, version, category, summary, description, changes), `icon.png` and `screenshot-N.png` (640×480), and list the id in `apps/order.json`.
