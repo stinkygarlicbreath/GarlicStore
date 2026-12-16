@@ -15,9 +15,29 @@ CA=""
 mkdir -p cache
 
 status() { echo "$*" > cache/status.txt; }
+
+# A Miyoo whose clock is wrong (say, never set, so it thinks it's 2019) fails every secure download with
+# "certificate is not yet valid". Set the clock from the internet, then the download can be retried.
+fix_clock() {
+    echo "shelf: clock is $(date), setting it"
+    NTP=/mnt/SDCARD/.tmp_update/bin/ntpdate
+    if [ -x "$NTP" ] && $NTP -u -b pool.ntp.org >/dev/null 2>&1; then :; else
+        # No NTP: read the time from a web server's Date header (only the time is used from this answer).
+        d=$($CURL -sSkI --connect-timeout 10 -m 20 https://raw.githubusercontent.com/ | tr -d '\r' | sed -n 's/^[Dd]ate: [A-Za-z]*, //p' | head -1)
+        [ -n "$d" ] || return 1
+        date -u -D '%d %b %Y %H:%M:%S' -s "${d% GMT}" >/dev/null || return 1
+    fi
+    echo "shelf: clock now $(date)"
+}
+# curl with a retry after fixing the clock when the certificate check fails (curl exit 60)
+fetch() { # CURL-ARGS...
+    $CURL "$@"; rc=$?
+    if [ $rc -eq 60 ] && fix_clock; then $CURL "$@"; rc=$?; fi
+    return $rc
+}
 get() { # URL OUT TIMEOUT
     mkdir -p "$(dirname "$2")"
-    $CURL -sSfL $CA --connect-timeout 10 -m "${3:-60}" --retry 2 -o "$2.part" "$1" && mv -f "$2.part" "$2"
+    fetch -sSfL $CA --connect-timeout 10 -m "${3:-60}" --retry 2 -o "$2.part" "$1" && mv -f "$2.part" "$2"
     rc=$?; rm -f "$2.part"; return $rc
 }
 check_folder() {
@@ -37,7 +57,7 @@ install)
     check_folder "$folder"
     rm -rf cache/stage cache/dl.zip
     status "Downloading"
-    $CURL -sSfL $CA --connect-timeout 15 -m 1800 -o cache/dl.zip "$url" || { rm -f cache/dl.zip; status "Download failed. Check your Wi-Fi and try again."; exit 1; }
+    fetch -sSfL $CA --connect-timeout 15 -m 1800 -o cache/dl.zip "$url" || { rm -f cache/dl.zip; status "Download failed. Check your Wi-Fi and try again."; exit 1; }
     status "Checking"
     got=$(sha256sum cache/dl.zip | cut -d' ' -f1)
     [ "$got" = "$sum" ] || { rm -f cache/dl.zip; status "The download was damaged. Please try again."; exit 3; }
