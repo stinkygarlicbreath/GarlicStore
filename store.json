@@ -13,9 +13,9 @@
       "description": "Garlic Store is the store you are looking at. It lists the apps on the shelf, installs them into your Apps menu and tells you when an update is ready.\n\nUpdates keep each app's own settings. Removing an app deletes its folder.\n\nGarlic Store updates itself from here too.",
       "changes": "First release.",
       "id": "GarlicStore",
-      "size": 643173,
-      "sha256": "5644c3233f988f66ca9ed045e3e5b75296adc8f2342ac6aeb4702ca8a3861f62",
-      "download": "https://stinkygarlicbreath.github.io/GarlicStore/downloads/GarlicStore-1.0.0.zip",
+      "size": 643185,
+      "sha256": "4392f4bf9819c91775f2828699da75cfe9ed8f90ffa5a71087e01e62aae13f0f",
+      "download": "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/GarlicStore-1.0.0.zip",
       "icon": "apps/GarlicStore/icon.png",
       "screenshots": [
         "apps/GarlicStore/screenshot-1.png",
@@ -35,7 +35,7 @@
       "id": "PocketChange",
       "size": 623336,
       "sha256": "c617aa612e9a8b55a4daf15a6873972063ca6cd8cfc93f8af66b36d18e53bfa7",
-      "download": "https://stinkygarlicbreath.github.io/GarlicStore/downloads/PocketChange-1.0.0.zip",
+      "download": "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/PocketChange-1.0.0.zip",
       "icon": "apps/PocketChange/icon.png",
       "screenshots": [
         "apps/PocketChange/screenshot-1.png",

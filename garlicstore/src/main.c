@@ -25,7 +25,7 @@
 
 #define APP_VERSION "1.0.0"
 #define SELF_FOLDER "GarlicStore"
-#define DEFAULT_URL "https://stinkygarlicbreath.github.io/GarlicStore/store.json"
+#define DEFAULT_URL "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/store.json"
 #define URL_FILE "store_url.txt"
 #define CACHE_DIR "cache"
 #define STORE_CACHE "cache/store.json"
