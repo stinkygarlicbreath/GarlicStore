@@ -1,10 +1,10 @@
 {
   "name": "Garlic Store",
   "folder": "GarlicStore",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "category": "Tools",
   "author": "Willie",
   "summary": "This store: get, update and remove apps over Wi-Fi",
   "description": "Garlic Store is the store you are looking at. It lists the apps on the shelf, installs them into your Apps menu and tells you when an update is ready.\n\nUpdates keep each app's own settings. Removing an app deletes its folder.\n\nGarlic Store updates itself from here too.",
-  "changes": "First release."
+  "changes": "New icon, drawn by Willie."
 }

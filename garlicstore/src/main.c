@@ -23,7 +23,7 @@
 #include <sys/wait.h>
 #include <linux/input.h>
 
-#define APP_VERSION "1.0.0"
+#define APP_VERSION "1.0.1"
 #define SELF_FOLDER "GarlicStore"
 #define DEFAULT_URL "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/store.json"
 #define URL_FILE "store_url.txt"
