@@ -7,7 +7,7 @@ A small app store for the **Miyoo Mini / Mini Plus** running **OnionOS**.
 
 ## Install Garlic Store
 
-1. Download `GarlicStore-x.y.z.zip` from the website or the [Releases](https://github.com/stinkygarlicbreath/GarlicStore/releases) page.
+1. Download `GarlicStore-x.y.z.zip` from the website (or the `downloads` folder here).
 2. Unzip it into the `App` folder on the SD card (you get `App/GarlicStore`).
 3. Turn on Wi-Fi and open **Apps → Garlic Store**.
 
@@ -16,14 +16,14 @@ Every other app's zip can be installed by hand the same way.
 ## How the store works
 
 - `store.json` is the list of apps. Garlic Store and the website both read it from GitHub Pages.
-- Each app's zip is attached to a GitHub release named `<id>-v<version>`. The zip holds one folder (`<Folder>/launch.sh`, `config.json`, ...) plus a `.shelf_version` file.
+- Each app's zip lives in `downloads/` and is served by GitHub Pages. The zip holds one folder (`<Folder>/launch.sh`, `config.json`, ...) plus a `.shelf_version` file.
 - Garlic Store checks the zip's SHA-256 before unpacking it, then copies it over `App/<Folder>`. Files an app made itself (settings, saves) stay when it updates.
 
 ## Adding or updating an app
 
 1. Add `apps/<id>/app.json` (name, folder, version, category, summary, description, changes), `icon.png` and `screenshot-N.png` (640×480), and list the id in `apps/order.json`.
 2. Build the zip and the index: `python3 tools/build_store.py --pkg <id>=/path/to/package/<Folder>`
-3. Create the release `<id>-v<version>` with `dist/<Folder>-<version>.zip` attached, then commit `store.json`.
+3. Commit `downloads/<Folder>-<version>.zip` and `store.json` (delete the old version's zip once nobody needs it).
 
 ## Building Garlic Store
 

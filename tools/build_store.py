@@ -6,9 +6,9 @@ Usage:
                                [--download-base URL] [--store-url URL]
 
 For each app in apps/<id>/app.json whose package folder is given with --pkg, this writes
-dist/<Folder>-<version>.zip (the folder at the top of the zip, plus a .shelf_version file)
+downloads/<Folder>-<version>.zip (the folder at the top of the zip, plus a .shelf_version file)
 and fills in its size and sha256. Apps without --pkg keep the size/sha256 already in store.json.
-Downloads point at the GitHub release "<id>-v<version>" unless --download-base is given.
+The zips are committed and served by GitHub Pages next to store.json (--download-base overrides that).
 """
 import argparse, hashlib, json, os, sys, zipfile
 
@@ -59,7 +59,7 @@ def main():
     with open(os.path.join(ROOT, "apps", "order.json")) as f:
         order = json.load(f)
 
-    os.makedirs(os.path.join(ROOT, "dist"), exist_ok=True)
+    os.makedirs(os.path.join(ROOT, "downloads"), exist_ok=True)
     apps = []
     for app_id in order:
         with open(os.path.join(ROOT, "apps", app_id, "app.json")) as f:
@@ -68,7 +68,7 @@ def main():
         folder, ver = meta["folder"], meta["version"]
         zip_name = f"{folder}-{ver}.zip"
         if app_id in pkgs:
-            out = os.path.join(ROOT, "dist", zip_name)
+            out = os.path.join(ROOT, "downloads", zip_name)
             make_zip(pkgs[app_id], folder, ver, out)
             meta["size"], meta["sha256"] = os.path.getsize(out), sha256(out)
             print(f"{app_id} {ver}: {zip_name} {meta['size']} bytes")
@@ -79,7 +79,8 @@ def main():
         if args.download_base:
             meta["download"] = args.download_base.rstrip("/") + "/" + zip_name
         else:
-            meta["download"] = f"https://github.com/{REPO}/releases/download/{app_id}-v{ver}/{zip_name}"
+            owner, name = REPO.split("/")
+            meta["download"] = f"https://{owner}.github.io/{name}/downloads/{zip_name}"
         base = f"apps/{app_id}/"
         meta["icon"] = base + "icon.png"
         shots = sorted(f for f in os.listdir(os.path.join(ROOT, "apps", app_id)) if f.startswith("screenshot"))

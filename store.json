@@ -15,7 +15,7 @@
       "id": "GarlicStore",
       "size": 643173,
       "sha256": "5644c3233f988f66ca9ed045e3e5b75296adc8f2342ac6aeb4702ca8a3861f62",
-      "download": "https://github.com/stinkygarlicbreath/GarlicStore/releases/download/GarlicStore-v1.0.0/GarlicStore-1.0.0.zip",
+      "download": "https://stinkygarlicbreath.github.io/GarlicStore/downloads/GarlicStore-1.0.0.zip",
       "icon": "apps/GarlicStore/icon.png",
       "screenshots": [
         "apps/GarlicStore/screenshot-1.png",
@@ -35,7 +35,7 @@
       "id": "PocketChange",
       "size": 623336,
       "sha256": "c617aa612e9a8b55a4daf15a6873972063ca6cd8cfc93f8af66b36d18e53bfa7",
-      "download": "https://github.com/stinkygarlicbreath/GarlicStore/releases/download/PocketChange-v1.0.0/PocketChange-1.0.0.zip",
+      "download": "https://stinkygarlicbreath.github.io/GarlicStore/downloads/PocketChange-1.0.0.zip",
       "icon": "apps/PocketChange/icon.png",
       "screenshots": [
         "apps/PocketChange/screenshot-1.png",
