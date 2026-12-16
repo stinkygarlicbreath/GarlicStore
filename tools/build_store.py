@@ -83,8 +83,11 @@ def main():
             meta["download"] = f"https://raw.githubusercontent.com/{owner}/{name}/main/downloads/{zip_name}"
         base = f"apps/{app_id}/"
         meta["icon"] = base + "icon.png"
-        shots = sorted(f for f in os.listdir(os.path.join(ROOT, "apps", app_id)) if f.startswith("screenshot"))
+        shots = sorted(f for f in os.listdir(os.path.join(ROOT, "apps", app_id)) if f.startswith("screenshot") and f.endswith(".png"))
         meta["screenshots"] = [base + s for s in shots]
+        for h in meta.get("history", []):   # the app's story: pictures are files in its apps/<id>/ folder
+            if h.get("image"):
+                h["image"] = base + h["image"]
         apps.append(meta)
 
     store = {

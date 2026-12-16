@@ -4,6 +4,7 @@
 #   shelf.sh getlist LISTFILE                  download "URL OUT" lines (icons, screenshots)
 #   shelf.sh install URL SHA256 FOLDER VERSION download an app zip, check it, unpack it into App/FOLDER
 #   shelf.sh remove FOLDER                     delete App/FOLDER
+#   shelf.sh sizes                             write the size of every App folder to cache/sizes.txt
 # Progress for the screen goes into cache/status.txt.
 cd "$(dirname "$0")" || exit 1
 APPS="${SHELF_APPS_DIR:-/mnt/SDCARD/App}"
@@ -83,6 +84,9 @@ remove)
     [ -d "$APPS/$2" ] || exit 0
     rm -rf "$APPS/$2" || { status "Couldn't remove App/$2"; exit 1; }
     sync ;;
+sizes)
+    du -sk "$APPS"/*/ > cache/sizes.part 2>/dev/null
+    mv -f cache/sizes.part cache/sizes.txt ;;
 *)
-    echo "usage: shelf.sh fetch|getlist|install|remove ..."; exit 2 ;;
+    echo "usage: shelf.sh fetch|getlist|install|remove|sizes ..."; exit 2 ;;
 esac

@@ -22,9 +22,11 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <dirent.h>
+#include <strings.h>
 #include <linux/input.h>
 
-#define APP_VERSION "1.1.0"
+#define APP_VERSION "1.2.0"
 #define SELF_FOLDER "GarlicStore"
 #define DEFAULT_URL "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/store.json"
 #define URL_FILE "store_url.txt"
@@ -62,6 +64,16 @@ static char *read_all(const char *path)
     if (b) b[n] = 0;
     fclose(f);
     return b;
+}
+
+/* First line of a small file (sysfs files report a size of 4096, so read_all can't be used). */
+static bool read_line(const char *path, char *out, size_t n)
+{
+    FILE *f = fopen(path, "r");
+    if (!f) return false;
+    bool ok = fgets(out, (int)n, f) != NULL;
+    fclose(f);
+    return ok;
 }
 
 static void trim(char *s)
@@ -193,6 +205,8 @@ static bool rep(Input *in, int b)
 enum { ST_NONE, ST_OK, ST_UPDATE, ST_UNKNOWN };
 
 #define MAX_SHOTS 4
+#define MAX_HIST 8
+typedef struct { char label[24], date[32], title[80], text[420], url[300], path[200]; } Hist;
 typedef struct {
     char id[48], name[64], folder[64], version[24], category[32], author[48];
     char summary[200], changes[300];
@@ -202,6 +216,8 @@ typedef struct {
     char icon_url[512], icon_path[256];
     char shot_url[MAX_SHOTS][512], shot_path[MAX_SHOTS][256];
     int nshots;
+    Hist hist[MAX_HIST];        /* the app's story, oldest first */
+    int nhist;
     Img *icon, *icon_mid;       /* 88 px for the grid, 80 px for cards */
     char inst_ver[24];
     int state;
@@ -317,6 +333,19 @@ static bool store_load(const char *path)
                 e->nshots++;
             }
         if (e->icon_url[0]) snprintf(e->icon_path, sizeof e->icon_path, CACHE_DIR "/img/%s-%s-icon.png", e->id, e->version);
+        int hist = json_get(&d, c, "history");
+        if (hist >= 0 && d.n[hist].type == J_ARR)
+            for (int k = d.n[hist].first; k >= 0 && e->nhist < MAX_HIST; k = d.n[k].next) {
+                if (d.n[k].type != J_OBJ) continue;
+                Hist *h = &e->hist[e->nhist];
+                copy_field(h->label, sizeof h->label, json_str(&d, k, "label", ""));
+                copy_field(h->date, sizeof h->date, json_str(&d, k, "date", ""));
+                copy_field(h->title, sizeof h->title, json_str(&d, k, "title", ""));
+                copy_field(h->text, sizeof h->text, json_str(&d, k, "text", ""));
+                resolve_url(json_str(&d, k, "image", ""), h->url, sizeof h->url);
+                if (h->url[0]) snprintf(h->path, sizeof h->path, CACHE_DIR "/img/%s-%s-hist%d.png", e->id, e->version, e->nhist + 1);
+                e->nhist++;
+            }
         e->self = !strcmp(e->folder, SELF_FOLDER);
         if (!e->url[0] || !e->sha[0]) { free(e->desc); memset(e, 0, sizeof *e); continue; }
         g_napps++;
@@ -329,7 +358,7 @@ static bool store_load(const char *path)
 }
 
 /* ---------------------------------------------------------------- background jobs (shelf.sh) */
-enum { JOB_NONE, JOB_REFRESH, JOB_ASSETS, JOB_INSTALL, JOB_REMOVE };
+enum { JOB_NONE, JOB_REFRESH, JOB_ASSETS, JOB_INSTALL, JOB_REMOVE, JOB_SIZES };
 typedef struct { int kind; pid_t pid; int entry; double start; } Job;
 static Job g_job;
 static int g_job_rc;      /* exit code of the last finished job */
@@ -396,14 +425,16 @@ static bool start_assets(void)
         if (e->icon_url[0] && !exists(e->icon_path)) { fprintf(f, "%s %s\n", e->icon_url, e->icon_path); n++; }
         for (int k = 0; k < e->nshots; k++)
             if (!exists(e->shot_path[k])) { fprintf(f, "%s %s\n", e->shot_url[k], e->shot_path[k]); n++; }
+        for (int k = 0; k < e->nhist; k++)
+            if (e->hist[k].path[0] && !exists(e->hist[k].path)) { fprintf(f, "%s %s\n", e->hist[k].url, e->hist[k].path); n++; }
     }
     fclose(f);
     return n ? job_start(JOB_ASSETS, -1, "getlist", NEED_FILE, NULL, NULL, NULL) : false;
 }
 
 /* ---------------------------------------------------------------- app state */
-enum { TAB_ALL, TAB_INSTALLED, TAB_UPDATES, TAB_N };
-enum { V_LIST, V_DETAIL };
+enum { TAB_ALL, TAB_INSTALLED, TAB_UPDATES, TAB_MANAGE, TAB_N };
+enum { V_LIST, V_DETAIL, V_HISTORY };
 enum { M_NONE, M_CONFIRM_REMOVE, M_PROGRESS, M_RESULT, M_HELP };
 
 typedef struct {
@@ -412,6 +443,9 @@ typedef struct {
     int cur;                    /* entry shown on the detail page */
     int dscroll;                /* detail text scroll, in lines */
     int shot;                   /* screenshot shown on the detail page */
+    int hsel;                   /* moment picked on the history timeline */
+    /* what the remove dialog is about: a store app or any folder in App/ */
+    char rm_folder[64], rm_label[64]; const Img *rm_icon; bool rm_system; int rm_entry;
     int net;                    /* 0 refreshing, 1 online, 2 offline */
     bool had_cache;
     char result_title[64], result_text[200]; bool result_ok, result_restart;
@@ -460,10 +494,121 @@ static void begin_install(App *a, int i)
     a->modal = M_PROGRESS;
 }
 
-static void begin_remove(App *a, int i)
+/* ---------------------------------------------------------------- every app on the SD card (Manage tab) */
+typedef struct {
+    char folder[64], label[64], icon_path[320];
+    bool system;    /* came with RedOnion (its icon lives in the theme) */
+    bool self;      /* Garlic Store itself */
+    long kb;        /* folder size, -1 until measured */
+    Img *icon; bool icon_tried;
+} Local;
+#define MAX_LOCAL 256
+#define MROWS 6
+static Local g_loc[MAX_LOCAL];
+static int g_nloc;
+static bool g_sizes_done;
+
+/* Value of "key": "..." in a config.json, without a full parser (some of these files aren't strict JSON). */
+static bool cfg_str(const char *txt, const char *key, char *out, size_t n)
 {
-    if (g_job.kind == JOB_REFRESH || g_job.kind == JOB_ASSETS) job_cancel();
-    if (g_job.kind || !job_start(JOB_REMOVE, i, "remove", g_apps[i].folder, NULL, NULL, NULL)) { toast(a, "Please wait a moment..."); return; }
+    char pat[40]; snprintf(pat, sizeof pat, "\"%s\"", key);
+    const char *p = strstr(txt, pat);
+    if (!p) return false;
+    p += strlen(pat);
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
+    if (*p != ':') return false;
+    p++;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
+    if (*p != '"') return false;
+    p++;
+    size_t i = 0;
+    while (*p && *p != '"' && i + 1 < n) { if (*p == '\\' && p[1]) p++; out[i++] = *p++; }
+    out[i] = 0;
+    return true;
+}
+
+static int local_cmp(const void *x, const void *y) { return strcasecmp(((const Local *)x)->label, ((const Local *)y)->label); }
+
+static void sizes_load(void)
+{
+    FILE *f = fopen(CACHE_DIR "/sizes.txt", "r");
+    if (!f) return;
+    char line[600];
+    while (fgets(line, sizeof line, f)) {
+        long kb = strtol(line, NULL, 10);
+        char *path = strchr(line, '\t');
+        if (!path) continue;
+        path++;
+        trim(path);
+        size_t l = strlen(path);
+        while (l && path[l - 1] == '/') path[--l] = 0;
+        const char *base = strrchr(path, '/');
+        base = base ? base + 1 : path;
+        for (int i = 0; i < g_nloc; i++) if (!strcmp(g_loc[i].folder, base)) g_loc[i].kb = kb;
+    }
+    fclose(f);
+}
+
+static void locals_scan(void)
+{
+    for (int i = 0; i < g_nloc; i++) img_free(g_loc[i].icon);
+    memset(g_loc, 0, sizeof g_loc);
+    g_nloc = 0;
+    DIR *d = opendir(apps_dir());
+    if (!d) return;
+    struct dirent *de;
+    while ((de = readdir(d)) && g_nloc < MAX_LOCAL) {
+        if (de->d_name[0] == '.' || strlen(de->d_name) >= 64) continue;
+        char p[600];
+        snprintf(p, sizeof p, "%s/%s", apps_dir(), de->d_name);
+        struct stat st;
+        if (stat(p, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+        Local *l = &g_loc[g_nloc];
+        snprintf(l->folder, sizeof l->folder, "%s", de->d_name);
+        l->kb = -1;
+        snprintf(p, sizeof p, "%s/%s/config.json", apps_dir(), de->d_name);
+        char *cfg = read_all(p);
+        char icon[300] = "";
+        if (cfg) {
+            if (!cfg_str(cfg, "label", l->label, sizeof l->label)) l->label[0] = 0;
+            cfg_str(cfg, "icon", icon, sizeof icon);
+            free(cfg);
+        }
+        trim(l->label);
+        if (!l->label[0]) snprintf(l->label, sizeof l->label, "%s", l->folder);
+        ascii_fold(l->label);
+        if (!icon[0]) snprintf(icon, sizeof icon, "icon.png");
+        if (icon[0] == '/') snprintf(l->icon_path, sizeof l->icon_path, "%s", icon);
+        else snprintf(l->icon_path, sizeof l->icon_path, "%s/%s/%s", apps_dir(), l->folder, icon[0] == '.' && icon[1] == '/' ? icon + 2 : icon);
+        l->system = strstr(l->icon_path, "/Themes/") != NULL;
+        l->self = !strcmp(l->folder, SELF_FOLDER);
+        g_nloc++;
+    }
+    closedir(d);
+    qsort(g_loc, g_nloc, sizeof g_loc[0], local_cmp);
+    sizes_load();
+}
+
+static void remove_target_entry(App *a, int i)
+{
+    Entry *e = &g_apps[i];
+    snprintf(a->rm_folder, sizeof a->rm_folder, "%s", e->folder);
+    snprintf(a->rm_label, sizeof a->rm_label, "%s", e->name);
+    a->rm_icon = e->icon_mid; a->rm_system = false; a->rm_entry = i;
+}
+
+static void remove_target_local(App *a, Local *l)
+{
+    snprintf(a->rm_folder, sizeof a->rm_folder, "%s", l->folder);
+    snprintf(a->rm_label, sizeof a->rm_label, "%s", l->label);
+    a->rm_icon = l->icon; a->rm_system = l->system; a->rm_entry = -1;
+}
+
+static void begin_remove(App *a)
+{
+    if (g_job.kind == JOB_SIZES) g_sizes_done = false;
+    if (g_job.kind == JOB_REFRESH || g_job.kind == JOB_ASSETS || g_job.kind == JOB_SIZES) job_cancel();
+    if (g_job.kind || !job_start(JOB_REMOVE, a->rm_entry, "remove", a->rm_folder, NULL, NULL, NULL)) { toast(a, "Please wait a moment..."); return; }
     a->modal = M_PROGRESS;
 }
 
@@ -582,20 +727,24 @@ static void byline(Canvas *cv, int x, int y, const Entry *e, int maxw)
 static Img *g_self_icon;
 static Img *g_hero; static int g_hero_key = -1;    /* blurred backdrop of the selected app */
 static Img *g_shot; static int g_shot_key = -1;    /* screenshot on the detail page */
+static Img *g_himg; static int g_himg_key = -1;    /* picture on the history timeline */
 
 static void caches_reset(void)
 {
     img_free(g_hero); g_hero = NULL; g_hero_key = -1;
     img_free(g_shot); g_shot = NULL; g_shot_key = -1;
+    img_free(g_himg); g_himg = NULL; g_himg_key = -1;
 }
 
 static Img *hero_get(int i, int s, int h)
 {
-    int key = (i * 8 + s) * 1024 + h;
+    int key = (i * 16 + s) * 1024 + h;
     if (key == g_hero_key) return g_hero;
     img_free(g_hero); g_hero = NULL; g_hero_key = key;
     Entry *e = &g_apps[i];
     const char *p = NULL;
+    if (s >= 8 && s - 8 < e->nhist && exists(e->hist[s - 8].path)) p = e->hist[s - 8].path;   /* 8+k: history picture k */
+    else
     if (s < e->nshots && exists(e->shot_path[s])) p = e->shot_path[s];
     else if (e->nshots && exists(e->shot_path[0])) p = e->shot_path[0];
     else if (e->icon_path[0] && exists(e->icon_path)) p = e->icon_path;
@@ -649,10 +798,9 @@ static bool status_poll(double t)
     int wifi = 0, batt = -1;
     if (getenv("PC_FAKE_STATUS")) { wifi = 1; batt = 82; }
     else {
-        char *s = read_all("/sys/class/net/wlan0/operstate");
-        if (s) { wifi = !strncmp(s, "up", 2); free(s); }
-        s = read_all("/tmp/percBat");
-        if (s) { batt = atoi(s); free(s); if (batt < 0 || batt > 100) batt = -1; }
+        char l[32];
+        if (read_line("/sys/class/net/wlan0/operstate", l, sizeof l)) wifi = !strncmp(l, "up", 2);
+        if (read_line("/tmp/percBat", l, sizeof l)) { batt = atoi(l); if (batt < 0 || batt > 100) batt = -1; }
     }
     if (wifi != g_wifi || batt != g_batt) changed = true;
     g_wifi = wifi; g_batt = batt;
@@ -733,7 +881,7 @@ static void action_button(Canvas *cv, int x, int y, int w, int h, const char *ke
 }
 
 /* ---------------------------------------------------------------- home screen */
-static const char *tab_names[TAB_N] = { "All", "Installed", "Updates" };
+static const char *tab_names[TAB_N] = { "All", "Installed", "Updates", "Manage" };
 #define GRID_COLS 5
 #define GRID_Y 300
 #define TILE_W 104
@@ -790,17 +938,17 @@ static void app_card(Canvas *cv, const Entry *e, const char *empty)
     if (e->state == ST_UPDATE && px + 90 < bx) tag(cv, px, y + 80, "new version", C_GOLD, C_GOLD, 45);
 }
 
-static void tab_bar(App *a, Canvas *cv)
+static void tab_bar(App *a, Canvas *cv, int y)
 {
     char lab[TAB_N][32];
     int idx[MAX_APPS], tw[TAB_N], total = 6 + chip_w("L1") + 8 + chip_w("R1") + 6;
     for (int i = 0; i < TAB_N; i++) {
-        int c = tab_list(i, idx);
-        if (i == TAB_ALL || c) snprintf(lab[i], 32, "%s  %d", tab_names[i], c); else snprintf(lab[i], 32, "%s", tab_names[i]);
-        tw[i] = text_w(F_UI, lab[i]) + 30;
+        int c = i == TAB_MANAGE ? g_nloc : tab_list(i, idx);
+        if (i == TAB_ALL || (c && i != TAB_MANAGE)) snprintf(lab[i], 32, "%s %d", tab_names[i], c); else snprintf(lab[i], 32, "%s", tab_names[i]);
+        tw[i] = text_w(F_UI, lab[i]) + 24;
         total += tw[i] + 4;
     }
-    int h = 44, y = 240, x = (SCREEN_W - total) / 2;
+    int h = 44, x = (SCREEN_W - total) / 2;
     draw_shadow(cv, x, y, total, h, 22, 8, 70);
     glass(cv, x, y, total, h, 22, 235);
     int cx = x + 6 + chip(cv, x + 6, y + h / 2, "L1") + 6;
@@ -850,8 +998,52 @@ static void grid(App *a, Canvas *cv, const int *idx, int n)
     }
 }
 
+static void manage_list(App *a, Canvas *cv)
+{
+    int y0 = 118;
+    if (!g_nloc) { text_center(cv, F_BIG, SCREEN_W / 2, 240, "No apps found on the SD card.", C_DIM); return; }
+    int *sel = &a->sel[TAB_MANAGE], *scr = &a->scroll[TAB_MANAGE];
+    if (*sel >= g_nloc) *sel = g_nloc - 1;
+    if (*sel < 0) *sel = 0;
+    if (*sel < *scr) *scr = *sel;
+    if (*sel >= *scr + MROWS) *scr = *sel - MROWS + 1;
+    int w = SCREEN_W - 32 - 12;
+    for (int r = 0; r < MROWS && *scr + r < g_nloc; r++) {
+        Local *l = &g_loc[*scr + r];
+        bool on = *scr + r == *sel;
+        int x = 16, y = y0 + r * 52;
+        if (on) { draw_round_rect(cv, x - 2, y - 2, w + 4, 50, 16, C_WHITE); draw_round_rect(cv, x, y, w, 46, 14, C_SURF2); }
+        else glass(cv, x, y, w, 46, 14, 215);
+        if (!l->icon && !l->icon_tried) { l->icon_tried = true; l->icon = img_load(l->icon_path, 34, 34); img_round(l->icon, 9); }
+        if (l->icon) img_draw(cv, l->icon, x + 8 + (34 - l->icon->w) / 2, y + 6 + (34 - l->icon->h) / 2);
+        else { draw_round_rect(cv, x + 8, y + 6, 34, 34, 9, C_KEY); char c1[2] = { l->label[0], 0 }; text_center(cv, F_UI, x + 25, y + 9, c1, C_DIM); }
+        int rx = x + w - 14;
+        char sz[24];
+        if (l->kb >= 0) fmt_size(l->kb * 1024L, sz, sizeof sz); else snprintf(sz, sizeof sz, "...");
+        int sw = text_w(F_SM, sz);
+        text(cv, F_SM, rx - sw, y + 11, sz, l->kb >= 50 * 1024 ? C_GOLD : C_DIM);
+        rx -= sw + 10;
+        const char *tg = l->self ? "this store" : l->system ? "RedOnion" : NULL;
+        if (tg) { int tw = text_w(F_SM, tg) + 20; tag(cv, rx - tw, y + 10, tg, l->self ? C_OR0 : C_LAV, l->self ? C_OR0 : C_LAV, 45); rx -= tw + 10; }
+        text_clip(cv, F_UI, x + 54, y + 9, l->label, on ? C_TEXT : C_DIM, rx - (x + 54) - 6);
+    }
+    if (g_nloc > MROWS) {
+        int th = MROWS * 52 - 6, bh = th * MROWS / g_nloc, by = y0 + (th - bh) * *scr / (g_nloc - MROWS);
+        draw_round_rect(cv, SCREEN_W - 14, by, 5, bh, 2, C_OR0);
+    }
+}
+
 static void draw_home(App *a, Canvas *cv, double t)
 {
+    if (a->tab == TAB_MANAGE) {
+        draw_backdrop(cv, NULL, 0);
+        top_bar(a, cv, t);
+        tab_bar(a, cv, 62);
+        manage_list(a, cv);
+        static const char *const hm[] = { "X", "Remove", "L1/R1", "Lists", "SELECT", "Help" };
+        hint_bar(cv, hm, 3);
+        return;
+    }
     int idx[MAX_APPS], n = tab_list(a->tab, idx);
     int *sel = &a->sel[a->tab];
     if (*sel >= n) *sel = n - 1;
@@ -869,7 +1061,7 @@ static void draw_home(App *a, Canvas *cv, double t)
     const char *empty = a->tab == TAB_UPDATES ? "Everything is up to date." : a->tab == TAB_INSTALLED ? "Nothing from the store yet." :
                         a->net == 0 ? "Loading the store..." : "The store list is empty.";
     app_card(cv, e, empty);
-    tab_bar(a, cv);
+    tab_bar(a, cv, 240);
     if (n) grid(a, cv, idx, n);
     static const char *const h[] = { "A", "Open", "Y", "Get", "START", "Refresh", "SELECT", "Help" };
     hint_bar(cv, h, 4);
@@ -896,6 +1088,79 @@ static int detail_lines(const Entry *e, int maxw)
         n = wrap(F_UI, info, maxw, n);
     }
     return n;
+}
+
+/* ---------------------------------------------------------------- history timeline */
+#define HIMG_W 368
+#define HIMG_H 276
+static Img *hist_img(int i, int k)
+{
+    int key = i * 16 + k;
+    if (key == g_himg_key) return g_himg;
+    img_free(g_himg); g_himg = NULL; g_himg_key = key;
+    Hist *h = &g_apps[i].hist[k];
+    if (h->path[0] && exists(h->path)) { g_himg = img_load(h->path, HIMG_W, HIMG_H); img_round(g_himg, 16); }
+    return g_himg;
+}
+
+static void draw_history(App *a, Canvas *cv, double t)
+{
+    Entry *e = &g_apps[a->cur];
+    int n = e->nhist;
+    if (a->hsel >= n) a->hsel = n - 1;
+    if (a->hsel < 0) a->hsel = 0;
+    draw_backdrop(cv, hero_get(a->cur, 8 + a->hsel, 330), 330);
+    top_bar(a, cv, t);
+    if (!n) return;
+    Hist *h = &e->hist[a->hsel];
+
+    /* timeline, oldest at the top */
+    int px = 16, py = 58, pw = 224, ph = 374;
+    draw_shadow(cv, px, py, pw, ph, 20, 10, 90);
+    glass(cv, px, py, pw, ph, 20, 225);
+    text(cv, F_SM, px + 16, py + 10, "THE STORY SO FAR", C_FAINT);
+    const int step = 60, vis = 5, top = py + 54;
+    int first = a->hsel - vis / 2;
+    if (first > n - vis) first = n - vis;
+    if (first < 0) first = 0;
+    int last = first + vis < n ? first + vis : n;
+    int lx = px + 26;
+    if (last - first > 1) draw_fill(cv, lx - 1, top, 3, (last - first - 1) * step, C_LINE);
+    if (first > 0) draw_fill(cv, lx - 1, top - 24, 3, 24, C_LINE);
+    if (last < n) draw_fill(cv, lx - 1, top + (last - first - 1) * step, 3, 30, C_LINE);
+    for (int k = first; k < last; k++) {
+        int ny = top + (k - first) * step;
+        bool on = k == a->hsel, today = k == n - 1;
+        if (on) { draw_circle(cv, lx, ny, 11, C_OR1); draw_circle(cv, lx, ny, 6, C_WHITE); }
+        else draw_circle(cv, lx, ny, 6, today ? C_OR0 : C_DIM);
+        Hist *hk = &e->hist[k];
+        int tx = lx + 22;
+        int nx = text(cv, F_UI, tx, ny - 22, hk->label[0] ? hk->label : "?", on ? C_TEXT : C_DIM);
+        if (today) tag(cv, nx + 8, ny - 20, "TODAY", C_OR0, C_OR0, 50);
+        text_clip(cv, F_SM, tx, ny + 2, hk->date, on ? C_OR0 : C_FAINT, px + pw - tx - 10);
+    }
+
+    /* the picture from that time */
+    int ix = SCREEN_W - 16 - HIMG_W, iy = 58;
+    draw_shadow(cv, ix, iy, HIMG_W, HIMG_H, 16, 16, 140);
+    Img *im = hist_img(a->cur, a->hsel);
+    if (im) {
+        if (im->w < HIMG_W || im->h < HIMG_H) draw_round_rect(cv, ix, iy, HIMG_W, HIMG_H, 16, C_DARK);
+        img_draw(cv, im, ix + (HIMG_W - im->w) / 2, iy + (HIMG_H - im->h) / 2);
+    } else {
+        glass(cv, ix, iy, HIMG_W, HIMG_H, 16, 230);
+        if (e->icon) img_draw(cv, e->icon, ix + (HIMG_W - ICON_S) / 2, iy + (HIMG_H - ICON_S) / 2 - 16);
+        text_center(cv, F_SM, ix + HIMG_W / 2, iy + HIMG_H / 2 + 40, h->path[0] ? "Loading the picture..." : "No picture from this time", C_FAINT);
+    }
+
+    /* what happened */
+    text_clip(cv, F_UI, ix, iy + HIMG_H + 4, h->title, C_TEXT, HIMG_W);
+    int nl = wrap(F_SM, h->text, HIMG_W, 0);
+    for (int i = 0; i < nl && i < 3; i++) text(cv, F_SM, ix, iy + HIMG_H + 32 + i * 21, g_lines[i], C_DIM);
+
+    static const char *const hh[] = { "UP/DOWN", "Timeline", "B", "Back" };
+    hint_bar(cv, hh, 2);
+    (void)nl;
 }
 
 static void draw_detail(App *a, Canvas *cv, double t)
@@ -972,10 +1237,13 @@ static void draw_detail(App *a, Canvas *cv, double t)
         draw_round_rect(cv, SCREEN_W - 30, bby, 4, bh, 2, C_OR0);
     }
 
-    static const char *const h1[] = { "A", "Install", "B", "Back", "UP/DOWN", "Read", "< >", "Pictures" };
-    static const char *const h2[] = { "A", "Update", "X", "Remove", "B", "Back", "< >", "Pictures" };
-    if (e->state == ST_NONE || e->self) { const char *h[8]; memcpy(h, h1, sizeof h); h[1] = e->state == ST_NONE ? "Install" : action_word(e); hint_bar(cv, h, e->nshots > 1 ? 4 : 3); }
-    else { const char *h[8]; memcpy(h, h2, sizeof h); h[1] = action_word(e); hint_bar(cv, h, e->nshots > 1 ? 4 : 3); }
+    const char *h[10]; int nh = 0;
+    h[nh * 2] = "A"; h[nh * 2 + 1] = action_word(e); nh++;
+    if (e->nhist) { h[nh * 2] = "Y"; h[nh * 2 + 1] = "History"; nh++; }
+    if (e->state != ST_NONE && !e->self) { h[nh * 2] = "X"; h[nh * 2 + 1] = "Remove"; nh++; }
+    h[nh * 2] = "B"; h[nh * 2 + 1] = "Back"; nh++;
+    if (e->nshots > 1) { h[nh * 2] = "< >"; h[nh * 2 + 1] = "Photos"; nh++; }
+    hint_bar(cv, h, nh);
 }
 
 /* ---------------------------------------------------------------- dialogs */
@@ -989,13 +1257,15 @@ static void modal_card(Canvas *cv, int h, int *x, int *y, int *w)
 
 static void draw_progress(App *a, Canvas *cv, double t)
 {
-    (void)a;
     int x, y, w, h = 196;
     modal_card(cv, h, &x, &y, &w);
     Entry *e = g_job.entry >= 0 ? &g_apps[g_job.entry] : NULL;
-    if (e && e->icon_mid) img_draw(cv, e->icon_mid, x + 24, y + 24); else icon_placeholder(cv, x + 24, y + 24, 80, e);
+    const Img *pic = g_job.kind == JOB_REMOVE ? a->rm_icon : e ? e->icon_mid : NULL;
+    if (pic) img_draw(cv, pic, x + 24 + (80 - pic->w) / 2, y + 24 + (80 - pic->h) / 2);
+    else if (g_job.kind == JOB_REMOVE) { draw_hgrad(cv, x + 24, y + 24, 80, 80, 20, C_SURF2, C_KEY); }
+    else icon_placeholder(cv, x + 24, y + 24, 80, e);
     char title[96], st[120], pct[16] = "";
-    if (g_job.kind == JOB_REMOVE) snprintf(title, sizeof title, "Removing %s", e ? e->name : "");
+    if (g_job.kind == JOB_REMOVE) snprintf(title, sizeof title, "Removing %s", a->rm_label);
     else snprintf(title, sizeof title, "%s %s", e && e->state != ST_NONE ? "Updating" : "Installing", e ? e->name : "");
     text_clip(cv, F_BIG, x + 124, y + 30, title, C_TEXT, w - 148);
     job_status_text(st, sizeof st);
@@ -1053,11 +1323,14 @@ static void draw_confirm(App *a, Canvas *cv)
 {
     int x, y, w, h = 220;
     modal_card(cv, h, &x, &y, &w);
-    Entry *e = &g_apps[a->cur];
-    if (e->icon_mid) img_draw(cv, e->icon_mid, x + 24, y + 24); else icon_placeholder(cv, x + 24, y + 24, 80, e);
-    char t[96]; snprintf(t, sizeof t, "Remove %s?", e->name);
+    if (a->rm_icon) img_draw(cv, a->rm_icon, x + 24 + (80 - a->rm_icon->w) / 2, y + 24 + (80 - a->rm_icon->h) / 2);
+    else { draw_hgrad(cv, x + 24, y + 24, 80, 80, 20, C_SURF2, C_KEY); char c1[2] = { a->rm_label[0], 0 }; text_center(cv, F_HUGE, x + 64, y + 39, c1, C_DIM); }
+    char t[96]; snprintf(t, sizeof t, "Remove %s?", a->rm_label);
     text_clip(cv, F_BIG, x + 124, y + 26, t, C_TEXT, w - 148);
-    char m[160]; snprintf(m, sizeof m, "This deletes App/%s, with its settings and saved data.", e->folder);
+    char m[240];
+    if (!strcmp(a->rm_folder, "ClaudeAgent")) snprintf(m, sizeof m, "This deletes App/%s. Claude won't be able to reach this Miyoo until it's installed again.", a->rm_folder);
+    else if (a->rm_system) snprintf(m, sizeof m, "This deletes App/%s. It came with RedOnion, so an update may bring it back.", a->rm_folder);
+    else snprintf(m, sizeof m, "This deletes App/%s, with its settings and saved data.", a->rm_folder);
     int n = wrap(F_SM, m, w - 148, 0);
     for (int i = 0; i < n && i < 3; i++) text(cv, F_SM, x + 124, y + 66 + i * F_SM->line_h, g_lines[i], C_DIM);
     int bw = 200, gap = 16, bx = x + w / 2 - bw - gap / 2, by = y + h - 62;
@@ -1073,21 +1346,22 @@ static void draw_help(Canvas *cv)
     text(cv, F_BIG, x + 64, y + 18, "Garlic Store", C_TEXT);
     text_right(cv, F_SM, x + w - 28, y + 26, "v" APP_VERSION, C_FAINT);
     static const char *lines[][2] = {
-        { "D-PAD", "choose an app" }, { "A", "open the app's page" }, { "Y", "get or update from the grid" },
-        { "X", "remove (on the app's page)" }, { "L1/R1", "All, Installed, Updates" }, { "START", "check the store again" },
+        { "D-PAD", "choose an app" }, { "A", "open the app's page" }, { "Y", "get or update; history on a page" },
+        { "X", "remove an app" }, { "L1/R1", "All, Installed, Updates, Manage" }, { "START", "check the store again" },
         { "MENU", "quit" },
     };
     for (unsigned i = 0; i < sizeof lines / sizeof lines[0]; i++) {
         int ly = y + 76 + i * 34;
         chip(cv, x + 40, ly + 13, lines[i][0]);
-        text(cv, F_UI, x + 150, ly, lines[i][1], C_TEXT);
+        text_clip(cv, F_UI, x + 150, ly, lines[i][1], C_TEXT, w - 150 - 24);
     }
-    text_center(cv, F_SM, x + w / 2, y + h - 36, "Apps install to the Apps menu. Needs Wi-Fi.", C_FAINT);
+    text_center(cv, F_SM, x + w / 2, y + h - 36, "Manage lists every app on the SD card, store or not.", C_FAINT);
 }
 
 static void render(App *a, Canvas *cv, double t)
 {
-    if (a->view == V_DETAIL) draw_detail(a, cv, t);
+    if (a->view == V_HISTORY) draw_history(a, cv, t);
+    else if (a->view == V_DETAIL) draw_detail(a, cv, t);
     else draw_home(a, cv, t);
     switch (a->modal) {
     case M_PROGRESS: draw_progress(a, cv, t); break;
@@ -1115,11 +1389,21 @@ static void after_job(App *a)
     } else if (kind == JOB_ASSETS) {
         load_images();
         caches_reset();
+    } else if (kind == JOB_SIZES) {
+        sizes_load();
     } else if (kind == JOB_INSTALL || kind == JOB_REMOVE) {
+        if (kind == JOB_REMOVE) {
+            scan_installed(); locals_scan();
+            a->modal = M_NONE;
+            if (rc == 0) toast(a, "%s removed", a->rm_label); else toast(a, "Couldn't remove %s", a->rm_label);
+            if (a->view == V_DETAIL && a->tab != TAB_ALL && !in_tab(&g_apps[a->cur], a->tab)) a->view = V_LIST;
+            if (!g_job.kind && a->net == 1) start_assets();
+            return;
+        }
         int i = g_job.entry >= 0 ? g_job.entry : a->cur;
         Entry *e = &g_apps[i];
         bool was_update = e->state != ST_NONE;
-        scan_installed();
+        scan_installed(); locals_scan();
         char st[160]; job_status_text(st, sizeof st);
         a->modal = M_RESULT; a->result_restart = false;
         if (kind == JOB_REMOVE) {
@@ -1167,26 +1451,52 @@ static void handle_input(App *a, Input *in)
         return;
     }
     if (a->modal == M_CONFIRM_REMOVE) {
-        if (in->pressed[B_A]) { a->modal = M_NONE; begin_remove(a, a->cur); }
+        if (in->pressed[B_A]) { a->modal = M_NONE; begin_remove(a); }
         else if (in->pressed[B_B]) a->modal = M_NONE;
         return;
     }
     if (in->pressed[B_SELECT]) { a->modal = M_HELP; return; }
     if (in->pressed[B_START] && !g_job.kind) { a->net = 0; start_refresh(); }
 
+    if (a->view == V_HISTORY) {
+        Entry *e = &g_apps[a->cur];
+        if (in->pressed[B_B] || in->pressed[B_Y]) { a->view = V_DETAIL; return; }
+        if ((rep(in, B_DOWN) || rep(in, B_RIGHT)) && a->hsel + 1 < e->nhist) a->hsel++;
+        if ((rep(in, B_UP) || rep(in, B_LEFT)) && a->hsel > 0) a->hsel--;
+        return;
+    }
     if (a->view == V_DETAIL) {
         Entry *e = &g_apps[a->cur];
         if (in->pressed[B_B]) { a->view = V_LIST; return; }
+        if (in->pressed[B_Y]) {
+            if (e->nhist) { a->view = V_HISTORY; a->hsel = 0; }
+            else toast(a, "No history for this app yet");
+            return;
+        }
         if (rep(in, B_DOWN)) a->dscroll++;
         if (rep(in, B_UP)) a->dscroll--;
         if (e->nshots > 1 && rep(in, B_RIGHT)) a->shot = (a->shot + 1) % e->nshots;
         if (e->nshots > 1 && rep(in, B_LEFT)) a->shot = (a->shot + e->nshots - 1) % e->nshots;
         if (in->pressed[B_A]) begin_install(a, a->cur);
-        if (in->pressed[B_X] && e->state != ST_NONE && !e->self) a->modal = M_CONFIRM_REMOVE;
+        if (in->pressed[B_X] && e->state != ST_NONE && !e->self) { remove_target_entry(a, a->cur); a->modal = M_CONFIRM_REMOVE; }
         return;
     }
     if (in->pressed[B_L1]) a->tab = (a->tab + TAB_N - 1) % TAB_N;
     if (in->pressed[B_R1]) a->tab = (a->tab + 1) % TAB_N;
+    if (a->tab == TAB_MANAGE) {
+        if (!g_nloc) return;
+        int *sel = &a->sel[TAB_MANAGE];
+        if (rep(in, B_DOWN)) *sel = *sel + 1 < g_nloc ? *sel + 1 : 0;
+        if (rep(in, B_UP)) *sel = *sel > 0 ? *sel - 1 : g_nloc - 1;
+        if (rep(in, B_RIGHT) || rep(in, B_R2)) { *sel += MROWS; if (*sel >= g_nloc) *sel = g_nloc - 1; }
+        if (rep(in, B_LEFT) || rep(in, B_L2)) { *sel -= MROWS; if (*sel < 0) *sel = 0; }
+        if (in->pressed[B_X] || in->pressed[B_A]) {
+            Local *l = &g_loc[*sel];
+            if (l->self) toast(a, "Garlic Store can't remove itself");
+            else { remove_target_local(a, l); a->modal = M_CONFIRM_REMOVE; }
+        }
+        return;
+    }
     int idx[MAX_APPS], n = tab_list(a->tab, idx);
     if (!n) return;
     int *sel = &a->sel[a->tab];
@@ -1294,6 +1604,7 @@ int main(int argc, char **argv)
     g_self_icon = img_load("icon.png", 26, 26); img_round(g_self_icon, 7);
     static App app; App *a = &app;
     a->had_cache = store_load(STORE_CACHE);
+    locals_scan();
     a->net = 0;
     start_refresh();
     a->dirty = true;
@@ -1344,6 +1655,10 @@ int main(int argc, char **argv)
 
         job_poll();
         if (g_job_done) after_job(a);
+        if (a->tab == TAB_MANAGE && !g_sizes_done && !g_job.kind && !a->modal) {   /* measure folder sizes once */
+            g_sizes_done = true;
+            job_start(JOB_SIZES, -1, "sizes", NULL, NULL, NULL, NULL);
+        }
 
         bool any = false;
         for (int b = 0; b < B_COUNT; b++) if (in.pressed[b] || in.held[b]) any = true;
