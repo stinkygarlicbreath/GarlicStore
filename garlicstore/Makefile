@@ -9,7 +9,7 @@ build/garlicstore-host: $(SRC) src/*.h
 
 # Cross build. CROSS_COMPILE and SDL2_INCLUDE are set by build.sh.
 MIYOO_CC = $(CROSS_COMPILE)gcc
-MIYOO_FLAGS = -Os -marm -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -ffunction-sections -fdata-sections
+MIYOO_FLAGS = -O2 -marm -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -ffunction-sections -fdata-sections
 miyoo: package/GarlicStore/garlicstore
 package/GarlicStore/garlicstore: $(SRC) src/*.h
 	$(MIYOO_CC) $(MIYOO_FLAGS) $(CFLAGS_COMMON) -I$(SDL2_INCLUDE) -D_REENTRANT -DSDL_DISABLE_IMMINTRIN_H -DSDL_DISABLE_MMINTRIN_H -DSDL_DISABLE_XMMINTRIN_H -DSDL_DISABLE_EMMINTRIN_H -DSDL_DISABLE_PMMINTRIN_H $(SRC) -o $@ \

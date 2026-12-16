@@ -26,7 +26,7 @@
 #include <strings.h>
 #include <linux/input.h>
 
-#define APP_VERSION "1.2.1"
+#define APP_VERSION "1.2.2"
 #define SELF_FOLDER "GarlicStore"
 #define DEFAULT_URL "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/store.json"
 #define URL_FILE "store_url.txt"
@@ -613,16 +613,47 @@ static void begin_remove(App *a)
     a->modal = M_PROGRESS;
 }
 
+/* ---------------------------------------------------------------- layered drawing
+ * A screen is drawn in two layers. The base layer is the backdrop, the frosted panels and the shadows:
+ * those cost the most (every pixel is blended) and change rarely, so finished base layers are kept and
+ * reused. The content layer (text, icons, buttons) is drawn on a copy of the base each time.
+ * PH_RECORD runs the layout without drawing and hashes the base layer's calls, to find a kept base. */
+/* Kept base layers, least recently used dropped first. */
+#define NBASE 8
+typedef struct { uint64_t hash; uint16_t *px; unsigned use; } Base;
+static Base g_base[NBASE];
+static unsigned g_base_clock;
+enum { PH_ALL, PH_RECORD, PH_BASE, PH_CONTENT };
+static int g_phase = PH_ALL;
+static uint64_t g_hash;
+static void hash_ints(const int *v, int n)
+{
+    for (int i = 0; i < n; i++) { g_hash ^= (uint32_t)v[i]; g_hash *= 1099511628211ULL; }
+}
+#define CONTENT_ON (g_phase == PH_ALL || g_phase == PH_CONTENT)
+static inline void P_draw_fill(Canvas *c, int x, int y, int w, int h, uint16_t col) { if (CONTENT_ON) draw_fill(c, x, y, w, h, col); }
+static inline void P_draw_blend_rect(Canvas *c, int x, int y, int w, int h, uint16_t col, int al) { if (CONTENT_ON) draw_blend_rect(c, x, y, w, h, col, al); }
+static inline void P_draw_round_rect(Canvas *c, int x, int y, int w, int h, int r, uint16_t col) { if (CONTENT_ON) draw_round_rect(c, x, y, w, h, r, col); }
+static inline void P_draw_round_frame(Canvas *c, int x, int y, int w, int h, int r, int t, uint16_t col, uint16_t in) { if (CONTENT_ON) draw_round_frame(c, x, y, w, h, r, t, col, in); }
+static inline void P_draw_round_blend(Canvas *c, int x, int y, int w, int h, int r, uint16_t col, int al) { if (CONTENT_ON) draw_round_blend(c, x, y, w, h, r, col, al); }
+static inline void P_draw_circle(Canvas *c, int cx, int cy, int r, uint16_t col) { if (CONTENT_ON) draw_circle(c, cx, cy, r, col); }
+static inline void P_draw_hgrad(Canvas *c, int x, int y, int w, int h, int r, uint16_t c0, uint16_t c1) { if (CONTENT_ON) draw_hgrad(c, x, y, w, h, r, c0, c1); }
+static inline int P_text(Canvas *c, const Font *f, int x, int y, const char *s, uint16_t col) { return CONTENT_ON ? text(c, f, x, y, s, col) : x + text_w(f, s); }
+static inline void P_text_right(Canvas *c, const Font *f, int xr, int y, const char *s, uint16_t col) { if (CONTENT_ON) text_right(c, f, xr, y, s, col); }
+static inline void P_text_center(Canvas *c, const Font *f, int cx, int y, const char *s, uint16_t col) { if (CONTENT_ON) text_center(c, f, cx, y, s, col); }
+static inline void P_text_right_clip(Canvas *c, const Font *f, int xr, int y, const char *s, uint16_t col, int mw) { if (CONTENT_ON) text_right_clip(c, f, xr, y, s, col, mw); }
+static inline void P_img_draw(Canvas *c, const Img *im, int x, int y) { if (CONTENT_ON) img_draw(c, im, x, y); }
+
 /* ---------------------------------------------------------------- drawing helpers */
 static void text_clip(Canvas *cv, const Font *f, int x, int y, const char *s, uint16_t col, int maxw)
 {
-    if (text_w(f, s) <= maxw) { text(cv, f, x, y, s, col); return; }
+    if (text_w(f, s) <= maxw) { P_text(cv, f, x, y, s, col); return; }
     char buf[256]; snprintf(buf, sizeof buf, "%s", s);
     int ell = text_w(f, "...");
     size_t n = strlen(buf);
     while (n && text_w(f, buf) + ell > maxw) buf[--n] = 0;
     while (n && buf[n - 1] == ' ') buf[--n] = 0;
-    text(cv, f, text(cv, f, x, y, buf, col), y, "...", col);
+    P_text(cv, f, P_text(cv, f, x, y, buf, col), y, "...", col);
 }
 
 /* Shorten s with "..." so it fits in maxw pixels. */
@@ -663,7 +694,7 @@ static void stroke(Canvas *cv, float x0, float y0, float x1, float y1, int r, ui
 {
     float dx = x1 - x0, dy = y1 - y0;
     int n = (int)(fabsf(dx) > fabsf(dy) ? fabsf(dx) : fabsf(dy)) + 1;
-    for (int i = 0; i <= n; i++) draw_circle(cv, (int)(x0 + dx * i / n + 0.5f), (int)(y0 + dy * i / n + 0.5f), r, col);
+    for (int i = 0; i <= n; i++) P_draw_circle(cv, (int)(x0 + dx * i / n + 0.5f), (int)(y0 + dy * i / n + 0.5f), r, col);
 }
 static void mark_check(Canvas *cv, int cx, int cy, uint16_t col)
 {
@@ -680,7 +711,15 @@ static void mark_down(Canvas *cv, int cx, int cy, uint16_t col)
 /* Frosted panel: the surface colour laid over whatever is behind it. */
 static void glass(Canvas *cv, int x, int y, int w, int h, int r, int alpha)
 {
+    if (g_phase == PH_RECORD) { int v[] = { 1, x, y, w, h, r, alpha }; hash_ints(v, 7); return; }
+    if (g_phase == PH_CONTENT) return;
     draw_round_blend(cv, x, y, w, h, r, C_SURF, alpha);
+}
+static void shadow(Canvas *cv, int x, int y, int w, int h, int r, int spread, int alpha)
+{
+    if (g_phase == PH_RECORD) { int v[] = { 2, x, y, w, h, r, spread, alpha }; hash_ints(v, 8); return; }
+    if (g_phase == PH_CONTENT) return;
+    draw_shadow(cv, x, y, w, h, r, spread, alpha);
 }
 
 /* A button letter in a round key, coloured like the face buttons. Returns its width. */
@@ -691,8 +730,8 @@ static int chip(Canvas *cv, int x, int cy, const char *s)
     if (!strcmp(s, "A")) fg = C_MINT; else if (!strcmp(s, "B")) fg = C_RED;
     else if (!strcmp(s, "X")) fg = C_LAV; else if (!strcmp(s, "Y")) fg = C_GOLD;
     int w = chip_w(s);
-    draw_round_rect(cv, x, cy - 13, w, 26, 13, C_KEY);
-    text_center(cv, F_SM, x + w / 2, cy - 12, s, fg);
+    P_draw_round_rect(cv, x, cy - 13, w, 26, 13, C_KEY);
+    P_text_center(cv, F_SM, x + w / 2, cy - 12, s, fg);
     return w;
 }
 
@@ -700,17 +739,17 @@ static int chip(Canvas *cv, int x, int cy, const char *s)
 static int tag(Canvas *cv, int x, int y, const char *s, uint16_t fg, uint16_t tint, int alpha)
 {
     int w = text_w(F_SM, s) + 20;
-    draw_round_blend(cv, x, y, w, 26, 13, tint, alpha);
-    text(cv, F_SM, x + 10, y + 1, s, fg);
+    P_draw_round_blend(cv, x, y, w, 26, 13, tint, alpha);
+    P_text(cv, F_SM, x + 10, y + 1, s, fg);
     return w;
 }
 
 static void icon_placeholder(Canvas *cv, int x, int y, int s, const Entry *e)
 {
-    draw_hgrad(cv, x, y, s, s, s / 4, C_SURF2, C_KEY);
+    P_draw_hgrad(cv, x, y, s, s, s / 4, C_SURF2, C_KEY);
     char l[2] = { e && e->name[0] ? e->name[0] : '?', 0 };
     const Font *f = s >= 70 ? F_HUGE : F_BIG;
-    text_center(cv, f, x + s / 2, y + (s - f->line_h) / 2, l, C_DIM);
+    P_text_center(cv, f, x + s / 2, y + (s - f->line_h) / 2, l, C_DIM);
 }
 
 /* "by Willie  .  Maps" */
@@ -719,9 +758,9 @@ static void byline(Canvas *cv, int x, int y, const Entry *e, int maxw)
     char by[80]; snprintf(by, sizeof by, "by %s", e->author[0] ? e->author : "unknown");
     int bw = text_w(F_SM, by);
     if (!e->category[0] || bw + 20 + text_w(F_SM, e->category) > maxw) { text_clip(cv, F_SM, x, y, by, C_DIM, maxw); return; }
-    int nx = text(cv, F_SM, x, y, by, C_DIM);
-    draw_circle(cv, nx + 8, y + 12, 2, C_FAINT);
-    text(cv, F_SM, nx + 16, y, e->category, C_DIM);
+    int nx = P_text(cv, F_SM, x, y, by, C_DIM);
+    P_draw_circle(cv, nx + 8, y + 12, 2, C_FAINT);
+    P_text(cv, F_SM, nx + 16, y, e->category, C_DIM);
 }
 
 /* ---------------------------------------------------------------- picture cache
@@ -733,8 +772,10 @@ static Img *g_self_icon;
 static Slot g_cache[NCACHE];
 static unsigned g_use_clock, g_loads;
 
+static void bases_reset(void);
 static void caches_reset(void)
 {
+    bases_reset();
     for (int i = 0; i < NCACHE; i++) { img_free(g_cache[i].im); g_cache[i] = (Slot){ 0 }; }
 }
 
@@ -818,6 +859,13 @@ static Img *shot_get(int i, int s)
 static uint16_t *g_bg;
 static void draw_backdrop(Canvas *cv, Img *hero, int h)
 {
+    if (g_phase == PH_RECORD) {   /* identify the picture by a few of its pixels (a freed one's address can come back) */
+        int v[24] = { 3, h, hero ? hero->w : 0, hero ? hero->h : 0 };
+        for (int i = 0; hero && i < 20; i++) v[4 + i] = hero->px[(size_t)(i * 7919) % ((size_t)hero->w * hero->h)];
+        hash_ints(v, 24);
+        return;
+    }
+    if (g_phase == PH_CONTENT) return;
     if (!g_bg) {
         g_bg = malloc(SCREEN_W * SCREEN_H * 2);
         Canvas b = { g_bg, SCREEN_W, SCREEN_H };
@@ -863,12 +911,12 @@ static void top_bar(App *a, Canvas *cv, double t)
     /* left: the store's badge */
     int x = 12, y = 10, h = 38;
     int w = 7 + 26 + 9 + text_w(F_UI, g_store_name) + 11 + 2 + 11 + text_w(F_UI, "store") + 16;
-    draw_shadow(cv, x, y, w, h, 19, 6, 60);
+    shadow(cv, x, y, w, h, 19, 6, 60);
     glass(cv, x, y, w, h, 19, 225);
-    if (g_self_icon) img_draw(cv, g_self_icon, x + 7, y + 6);
-    int tx = text(cv, F_UI, x + 7 + 26 + 9, y + 5, g_store_name, C_TEXT) + 11;
-    draw_fill(cv, tx, y + 10, 2, 18, C_LINE);
-    text(cv, F_UI, tx + 13, y + 5, "store", C_OR0);
+    if (g_self_icon) P_img_draw(cv, g_self_icon, x + 7, y + 6);
+    int tx = P_text(cv, F_UI, x + 7 + 26 + 9, y + 5, g_store_name, C_TEXT) + 11;
+    P_draw_fill(cv, tx, y + 10, 2, 18, C_LINE);
+    P_text(cv, F_UI, tx + 13, y + 5, "store", C_OR0);
 
     /* right: Wi-Fi, time, battery */
     int cw = text_w(F_UI, g_clock);
@@ -876,24 +924,24 @@ static void top_bar(App *a, Canvas *cv, double t)
     int bw = g_batt >= 0 ? 10 + 25 + 6 + text_w(F_SM, pct) : 0;
     w = 14 + 19 + 11 + cw + bw + 14;
     x = SCREEN_W - 12 - w;
-    draw_shadow(cv, x, y, w, h, 19, 6, 60);
+    shadow(cv, x, y, w, h, 19, 6, 60);
     glass(cv, x, y, w, h, 19, 225);
     int bx = x + 14;
     for (int i = 0; i < 3; i++) {
         int bh = 6 + i * 4;
-        draw_round_rect(cv, bx + i * 7, y + 26 - bh, 5, bh, 2, g_wifi > 0 ? C_TEXT : C_LINE);
+        P_draw_round_rect(cv, bx + i * 7, y + 26 - bh, 5, bh, 2, g_wifi > 0 ? C_TEXT : C_LINE);
     }
     if (g_wifi == 0) stroke(cv, bx - 1, y + 11, bx + 19, y + 28, 1, C_RED);
     bx += 19 + 11;
-    text(cv, F_UI, bx, y + 5, g_clock, C_TEXT);
+    P_text(cv, F_UI, bx, y + 5, g_clock, C_TEXT);
     if (g_batt >= 0) {
         bx += cw + 10;
-        draw_round_rect(cv, bx, y + 12, 22, 14, 4, C_DIM);
-        draw_round_rect(cv, bx + 2, y + 14, 18, 10, 3, C_SURF);
+        P_draw_round_rect(cv, bx, y + 12, 22, 14, 4, C_DIM);
+        P_draw_round_rect(cv, bx + 2, y + 14, 18, 10, 3, C_SURF);
         int fw = 16 * g_batt / 100; if (fw < 2) fw = 2;
-        draw_round_rect(cv, bx + 3, y + 15, fw, 8, 2, g_batt <= 15 ? C_RED : g_batt <= 30 ? C_AMBER : C_MINT);
-        draw_round_rect(cv, bx + 22, y + 16, 3, 6, 1, C_DIM);
-        text(cv, F_SM, bx + 31, y + 8, pct, C_DIM);
+        P_draw_round_rect(cv, bx + 3, y + 15, fw, 8, 2, g_batt <= 15 ? C_RED : g_batt <= 30 ? C_AMBER : C_MINT);
+        P_draw_round_rect(cv, bx + 22, y + 16, 3, 6, 1, C_DIM);
+        P_text(cv, F_SM, bx + 31, y + 8, pct, C_DIM);
     }
 }
 
@@ -907,7 +955,7 @@ static void hint_bar(Canvas *cv, const char *const *items, int n)
         if (x + w > SCREEN_W - 12) break;
         glass(cv, x, y, w, h, 17, 235);
         int cx = x + 4 + chip(cv, x + 4, y + 17, k) + 8;
-        text(cv, F_UI, cx, y + 3, l, C_TEXT);
+        P_text(cv, F_UI, cx, y + 3, l, C_TEXT);
         x += w + 8;
     }
 }
@@ -916,17 +964,17 @@ static void hint_bar(Canvas *cv, const char *const *items, int n)
 static void action_button(Canvas *cv, int x, int y, int w, int h, const char *key, const char *label, int style)
 {
     uint16_t fg = C_DARK;
-    if (style == 0) draw_hgrad(cv, x, y, w, h, h / 2, C_OR0, C_OR1);
-    else if (style == 1) draw_hgrad(cv, x, y, w, h, h / 2, C_GOLD, C_OR0);
-    else if (style == 2) { draw_round_rect(cv, x, y, w, h, h / 2, C_KEY); fg = C_TEXT; }
-    else { draw_hgrad(cv, x, y, w, h, h / 2, C_RED, C_RED2); }
+    if (style == 0) P_draw_hgrad(cv, x, y, w, h, h / 2, C_OR0, C_OR1);
+    else if (style == 1) P_draw_hgrad(cv, x, y, w, h, h / 2, C_GOLD, C_OR0);
+    else if (style == 2) { P_draw_round_rect(cv, x, y, w, h, h / 2, C_KEY); fg = C_TEXT; }
+    else { P_draw_hgrad(cv, x, y, w, h, h / 2, C_RED, C_RED2); }
     int lw = text_w(F_UI, label), kw = key ? 26 + 10 : 0;
     int sx = x + (w - kw - lw) / 2;
     if (key) {
-        draw_round_blend(cv, sx, y + (h - 26) / 2, 26, 26, 13, 0, style == 2 ? 90 : 60);
-        text_center(cv, F_SM, sx + 13, y + (h - 26) / 2 + 1, key, style == 2 ? C_TEXT : C_WHITE);
+        P_draw_round_blend(cv, sx, y + (h - 26) / 2, 26, 26, 13, 0, style == 2 ? 90 : 60);
+        P_text_center(cv, F_SM, sx + 13, y + (h - 26) / 2 + 1, key, style == 2 ? C_TEXT : C_WHITE);
     }
-    text(cv, F_UI, sx + kw, y + (h - F_UI->line_h) / 2, label, fg);
+    P_text(cv, F_UI, sx + kw, y + (h - F_UI->line_h) / 2, label, fg);
 }
 
 /* ---------------------------------------------------------------- home screen */
@@ -940,23 +988,23 @@ static void notice(Canvas *cv, int y, const char *msg, uint16_t col)
 {
     int w = text_w(F_SM, msg) + 28;
     glass(cv, 12, y, w, 28, 14, 225);
-    draw_circle(cv, 25, y + 14, 4, col);
-    text(cv, F_SM, 34, y + 2, msg, col == C_FAINT ? C_DIM : col);
+    P_draw_circle(cv, 25, y + 14, 4, col);
+    P_text(cv, F_SM, 34, y + 2, msg, col == C_FAINT ? C_DIM : col);
 }
 
 static void app_card(Canvas *cv, const Entry *e, const char *empty)
 {
     int x = 16, y = 112, w = SCREEN_W - 32, h = 116;
-    draw_shadow(cv, x, y, w, h, 24, 14, 110);
+    shadow(cv, x, y, w, h, 24, 14, 110);
     glass(cv, x, y, w, h, 24, 205);
     if (!e) {
-        if (g_self_icon) img_draw(cv, g_self_icon, x + 24, y + (h - 26) / 2);
+        if (g_self_icon) P_img_draw(cv, g_self_icon, x + 24, y + (h - 26) / 2);
         text_clip(cv, F_BIG, x + 64, y + (h - F_BIG->line_h) / 2, empty, C_DIM, w - 90);
         return;
     }
     int ix = x + 18, iy = y + (h - 80) / 2;
-    draw_shadow(cv, ix, iy, 80, 80, 20, 8, 90);
-    if (e->icon_mid) img_draw(cv, e->icon_mid, ix, iy); else icon_placeholder(cv, ix, iy, 80, e);
+    shadow(cv, ix, iy, 80, 80, 20, 8, 90);
+    if (e->icon_mid) P_img_draw(cv, e->icon_mid, ix, iy); else icon_placeholder(cv, ix, iy, 80, e);
 
     const char *lab; int style;
     switch (e->state) {
@@ -968,11 +1016,11 @@ static void app_card(Canvas *cv, const Entry *e, const char *empty)
     if (bw < 150) bw = 150;
     int bx = x + w - 18 - bw, by = y + (h - bh) / 2;
     if (style == 2) {
-        draw_round_rect(cv, bx, by, bw, bh, bh / 2, C_SURF2);
+        P_draw_round_rect(cv, bx, by, bw, bh, bh / 2, C_SURF2);
         int lw = text_w(F_UI, lab), sx = bx + (bw - lw - 28) / 2;
-        draw_circle(cv, sx + 10, by + bh / 2, 10, C_MINT);
+        P_draw_circle(cv, sx + 10, by + bh / 2, 10, C_MINT);
         mark_check(cv, sx + 10, by + bh / 2, C_DARK);
-        text(cv, F_UI, sx + 28, by + (bh - F_UI->line_h) / 2, lab, C_MINT);
+        P_text(cv, F_UI, sx + 28, by + (bh - F_UI->line_h) / 2, lab, C_MINT);
     } else action_button(cv, bx, by, bw, bh, "Y", lab, style);
 
     int tx = x + 116, tw = bx - tx - 14;
@@ -998,14 +1046,14 @@ static void tab_bar(App *a, Canvas *cv, int y)
         total += tw[i] + 4;
     }
     int h = 44, x = (SCREEN_W - total) / 2;
-    draw_shadow(cv, x, y, total, h, 22, 8, 70);
+    shadow(cv, x, y, total, h, 22, 8, 70);
     glass(cv, x, y, total, h, 22, 235);
     int cx = x + 6 + chip(cv, x + 6, y + h / 2, "L1") + 6;
     for (int i = 0; i < TAB_N; i++) {
         bool on = i == a->tab;
-        if (on) draw_hgrad(cv, cx, y + 5, tw[i], h - 10, (h - 10) / 2, C_OR0, C_OR1);
+        if (on) P_draw_hgrad(cv, cx, y + 5, tw[i], h - 10, (h - 10) / 2, C_OR0, C_OR1);
         uint16_t col = on ? C_DARK : (i == TAB_UPDATES && updates_count()) ? C_GOLD : C_DIM;
-        text_center(cv, F_UI, cx + tw[i] / 2, y + (h - F_UI->line_h) / 2, lab[i], col);
+        P_text_center(cv, F_UI, cx + tw[i] / 2, y + (h - F_UI->line_h) / 2, lab[i], col);
         cx += tw[i] + 4;
     }
     chip(cv, cx + 2, y + h / 2, "R1");
@@ -1023,26 +1071,26 @@ static void grid(App *a, Canvas *cv, const int *idx, int n)
         int tx = 22 + k * (TILE_W + gap), ix = tx + (TILE_W - ICON_S) / 2, iy = GRID_Y;
         bool on = j == sel;
         if (on) {
-            draw_shadow(cv, ix - 6, iy - 6, ICON_S + 12, ICON_S + 12, 28, 12, 120);
-            draw_round_rect(cv, ix - 6, iy - 6, ICON_S + 12, ICON_S + 12, 28, C_WHITE);
-            draw_round_rect(cv, ix - 3, iy - 3, ICON_S + 6, ICON_S + 6, 25, C_BG);
+            shadow(cv, ix - 6, iy - 6, ICON_S + 12, ICON_S + 12, 28, 12, 120);
+            P_draw_round_rect(cv, ix - 6, iy - 6, ICON_S + 12, ICON_S + 12, 28, C_WHITE);
+            P_draw_round_rect(cv, ix - 3, iy - 3, ICON_S + 6, ICON_S + 6, 25, C_BG);
         }
-        if (e->icon) img_draw(cv, e->icon, ix + (ICON_S - e->icon->w) / 2, iy + (ICON_S - e->icon->h) / 2);
+        if (e->icon) P_img_draw(cv, e->icon, ix + (ICON_S - e->icon->w) / 2, iy + (ICON_S - e->icon->h) / 2);
         else icon_placeholder(cv, ix, iy, ICON_S, e);
         int bx = ix + ICON_S - 4, by = iy + 4;
         if (e->state == ST_UPDATE || e->state == ST_UNKNOWN) {
-            draw_circle(cv, bx, by, 13, C_BG); draw_circle(cv, bx, by, 11, C_GOLD); mark_down(cv, bx, by, C_DARK);
+            P_draw_circle(cv, bx, by, 13, C_BG); P_draw_circle(cv, bx, by, 11, C_GOLD); mark_down(cv, bx, by, C_DARK);
         } else if (e->state == ST_OK) {
-            draw_circle(cv, bx, by, 13, C_BG); draw_circle(cv, bx, by, 11, C_MINT); mark_check(cv, bx, by, C_DARK);
+            P_draw_circle(cv, bx, by, 13, C_BG); P_draw_circle(cv, bx, by, 11, C_MINT); mark_check(cv, bx, by, C_DARK);
         }
         char nm[80]; clip_str(F_SM, e->name, TILE_W + gap - 4, nm, sizeof nm);
-        text_center(cv, F_SM, tx + TILE_W / 2, iy + ICON_S + 10, nm, on ? C_TEXT : C_FAINT);
+        P_text_center(cv, F_SM, tx + TILE_W / 2, iy + ICON_S + 10, nm, on ? C_TEXT : C_FAINT);
     }
     if (rows > 1) {   /* which row of icons is showing */
         int dy = GRID_Y + ICON_S / 2 - (rows - 1) * 7;
         for (int r = 0; r < rows; r++) {
-            if (r == row) draw_round_rect(cv, SCREEN_W - 12, dy + r * 14 - 7, 6, 14, 3, C_OR0);
-            else draw_circle(cv, SCREEN_W - 9, dy + r * 14, 2, C_LINE);
+            if (r == row) P_draw_round_rect(cv, SCREEN_W - 12, dy + r * 14 - 7, 6, 14, 3, C_OR0);
+            else P_draw_circle(cv, SCREEN_W - 9, dy + r * 14, 2, C_LINE);
         }
     }
 }
@@ -1050,7 +1098,7 @@ static void grid(App *a, Canvas *cv, const int *idx, int n)
 static void manage_list(App *a, Canvas *cv)
 {
     int y0 = 118;
-    if (!g_nloc) { text_center(cv, F_BIG, SCREEN_W / 2, 240, "No apps found on the SD card.", C_DIM); return; }
+    if (!g_nloc) { P_text_center(cv, F_BIG, SCREEN_W / 2, 240, "No apps found on the SD card.", C_DIM); return; }
     int *sel = &a->sel[TAB_MANAGE], *scr = &a->scroll[TAB_MANAGE];
     if (*sel >= g_nloc) *sel = g_nloc - 1;
     if (*sel < 0) *sel = 0;
@@ -1061,16 +1109,16 @@ static void manage_list(App *a, Canvas *cv)
         Local *l = &g_loc[*scr + r];
         bool on = *scr + r == *sel;
         int x = 16, y = y0 + r * 52;
-        if (on) { draw_round_rect(cv, x - 2, y - 2, w + 4, 50, 16, C_WHITE); draw_round_rect(cv, x, y, w, 46, 14, C_SURF2); }
-        else glass(cv, x, y, w, 46, 14, 215);
+        glass(cv, x, y, w, 46, 14, 215);
+        if (on) { P_draw_round_rect(cv, x - 2, y - 2, w + 4, 50, 16, C_WHITE); P_draw_round_rect(cv, x, y, w, 46, 14, C_SURF2); }
         if (!l->icon && !l->icon_tried) { l->icon_tried = true; l->icon = img_load(l->icon_path, 34, 34); img_round(l->icon, 9); }
-        if (l->icon) img_draw(cv, l->icon, x + 8 + (34 - l->icon->w) / 2, y + 6 + (34 - l->icon->h) / 2);
-        else { draw_round_rect(cv, x + 8, y + 6, 34, 34, 9, C_KEY); char c1[2] = { l->label[0], 0 }; text_center(cv, F_UI, x + 25, y + 9, c1, C_DIM); }
+        if (l->icon) P_img_draw(cv, l->icon, x + 8 + (34 - l->icon->w) / 2, y + 6 + (34 - l->icon->h) / 2);
+        else { P_draw_round_rect(cv, x + 8, y + 6, 34, 34, 9, C_KEY); char c1[2] = { l->label[0], 0 }; P_text_center(cv, F_UI, x + 25, y + 9, c1, C_DIM); }
         int rx = x + w - 14;
         char sz[24];
         if (l->kb >= 0) fmt_size(l->kb * 1024L, sz, sizeof sz); else snprintf(sz, sizeof sz, "...");
         int sw = text_w(F_SM, sz);
-        text(cv, F_SM, rx - sw, y + 11, sz, l->kb >= 50 * 1024 ? C_GOLD : C_DIM);
+        P_text(cv, F_SM, rx - sw, y + 11, sz, l->kb >= 50 * 1024 ? C_GOLD : C_DIM);
         rx -= sw + 10;
         const char *tg = l->self ? "this store" : l->system ? "RedOnion" : NULL;
         if (tg) { int tw = text_w(F_SM, tg) + 20; tag(cv, rx - tw, y + 10, tg, l->self ? C_OR0 : C_LAV, l->self ? C_OR0 : C_LAV, 45); rx -= tw + 10; }
@@ -1078,7 +1126,7 @@ static void manage_list(App *a, Canvas *cv)
     }
     if (g_nloc > MROWS) {
         int th = MROWS * 52 - 6, bh = th * MROWS / g_nloc, by = y0 + (th - bh) * *scr / (g_nloc - MROWS);
-        draw_round_rect(cv, SCREEN_W - 14, by, 5, bh, 2, C_OR0);
+        P_draw_round_rect(cv, SCREEN_W - 14, by, 5, bh, 2, C_OR0);
     }
 }
 
@@ -1157,47 +1205,47 @@ static void draw_history(App *a, Canvas *cv, double t)
 
     /* timeline, oldest at the top */
     int px = 16, py = 58, pw = 224, ph = 374;
-    draw_shadow(cv, px, py, pw, ph, 20, 10, 90);
+    shadow(cv, px, py, pw, ph, 20, 10, 90);
     glass(cv, px, py, pw, ph, 20, 225);
-    text(cv, F_SM, px + 16, py + 10, "THE STORY SO FAR", C_FAINT);
+    P_text(cv, F_SM, px + 16, py + 10, "THE STORY SO FAR", C_FAINT);
     const int step = 60, vis = 5, top = py + 54;
     int first = a->hsel - vis / 2;
     if (first > n - vis) first = n - vis;
     if (first < 0) first = 0;
     int last = first + vis < n ? first + vis : n;
     int lx = px + 26;
-    if (last - first > 1) draw_fill(cv, lx - 1, top, 3, (last - first - 1) * step, C_LINE);
-    if (first > 0) draw_fill(cv, lx - 1, top - 24, 3, 24, C_LINE);
-    if (last < n) draw_fill(cv, lx - 1, top + (last - first - 1) * step, 3, 30, C_LINE);
+    if (last - first > 1) P_draw_fill(cv, lx - 1, top, 3, (last - first - 1) * step, C_LINE);
+    if (first > 0) P_draw_fill(cv, lx - 1, top - 24, 3, 24, C_LINE);
+    if (last < n) P_draw_fill(cv, lx - 1, top + (last - first - 1) * step, 3, 30, C_LINE);
     for (int k = first; k < last; k++) {
         int ny = top + (k - first) * step;
         bool on = k == a->hsel, today = k == n - 1;
-        if (on) { draw_circle(cv, lx, ny, 11, C_OR1); draw_circle(cv, lx, ny, 6, C_WHITE); }
-        else draw_circle(cv, lx, ny, 6, today ? C_OR0 : C_DIM);
+        if (on) { P_draw_circle(cv, lx, ny, 11, C_OR1); P_draw_circle(cv, lx, ny, 6, C_WHITE); }
+        else P_draw_circle(cv, lx, ny, 6, today ? C_OR0 : C_DIM);
         Hist *hk = &e->hist[k];
         int tx = lx + 22;
-        int nx = text(cv, F_UI, tx, ny - 22, hk->label[0] ? hk->label : "?", on ? C_TEXT : C_DIM);
+        int nx = P_text(cv, F_UI, tx, ny - 22, hk->label[0] ? hk->label : "?", on ? C_TEXT : C_DIM);
         if (today) tag(cv, nx + 8, ny - 20, "TODAY", C_OR0, C_OR0, 50);
         text_clip(cv, F_SM, tx, ny + 2, hk->date, on ? C_OR0 : C_FAINT, px + pw - tx - 10);
     }
 
     /* the picture from that time */
     int ix = SCREEN_W - 16 - HIMG_W, iy = 58;
-    draw_shadow(cv, ix, iy, HIMG_W, HIMG_H, 16, 16, 140);
+    shadow(cv, ix, iy, HIMG_W, HIMG_H, 16, 16, 140);
     Img *im = hist_img(a->cur, a->hsel);
     if (im) {
-        if (im->w < HIMG_W || im->h < HIMG_H) draw_round_rect(cv, ix, iy, HIMG_W, HIMG_H, 16, C_DARK);
-        img_draw(cv, im, ix + (HIMG_W - im->w) / 2, iy + (HIMG_H - im->h) / 2);
+        if (im->w < HIMG_W || im->h < HIMG_H) P_draw_round_rect(cv, ix, iy, HIMG_W, HIMG_H, 16, C_DARK);
+        P_img_draw(cv, im, ix + (HIMG_W - im->w) / 2, iy + (HIMG_H - im->h) / 2);
     } else {
         glass(cv, ix, iy, HIMG_W, HIMG_H, 16, 230);
-        if (e->icon) img_draw(cv, e->icon, ix + (HIMG_W - ICON_S) / 2, iy + (HIMG_H - ICON_S) / 2 - 16);
-        text_center(cv, F_SM, ix + HIMG_W / 2, iy + HIMG_H / 2 + 40, h->path[0] ? "Loading the picture..." : "No picture from this time", C_FAINT);
+        if (e->icon) P_img_draw(cv, e->icon, ix + (HIMG_W - ICON_S) / 2, iy + (HIMG_H - ICON_S) / 2 - 16);
+        P_text_center(cv, F_SM, ix + HIMG_W / 2, iy + HIMG_H / 2 + 40, h->path[0] ? "Loading the picture..." : "No picture from this time", C_FAINT);
     }
 
     /* what happened */
     text_clip(cv, F_UI, ix, iy + HIMG_H + 4, h->title, C_TEXT, HIMG_W);
     int nl = wrap(F_SM, h->text, HIMG_W, 0);
-    for (int i = 0; i < nl && i < 3; i++) text(cv, F_SM, ix, iy + HIMG_H + 32 + i * 21, g_lines[i], C_DIM);
+    for (int i = 0; i < nl && i < 3; i++) P_text(cv, F_SM, ix, iy + HIMG_H + 32 + i * 21, g_lines[i], C_DIM);
 
     static const char *const hh[] = { "UP/DOWN", "Timeline", "B", "Back" };
     hint_bar(cv, hh, 2);
@@ -1213,30 +1261,30 @@ static void draw_detail(App *a, Canvas *cv, double t)
 
     /* screenshot */
     int sx = 16, sy = 60;
-    draw_shadow(cv, sx, sy, SHOT_W, SHOT_H, 16, 16, 140);
+    shadow(cv, sx, sy, SHOT_W, SHOT_H, 16, 16, 140);
     Img *s = shot_get(a->cur, a->shot);
     if (s) {
-        if (s->w < SHOT_W || s->h < SHOT_H) draw_round_rect(cv, sx, sy, SHOT_W, SHOT_H, 16, C_DARK);
-        img_draw(cv, s, sx + (SHOT_W - s->w) / 2, sy + (SHOT_H - s->h) / 2);
+        if (s->w < SHOT_W || s->h < SHOT_H) P_draw_round_rect(cv, sx, sy, SHOT_W, SHOT_H, 16, C_DARK);
+        P_img_draw(cv, s, sx + (SHOT_W - s->w) / 2, sy + (SHOT_H - s->h) / 2);
     } else {
         glass(cv, sx, sy, SHOT_W, SHOT_H, 16, 230);
-        if (e->icon) img_draw(cv, e->icon, sx + (SHOT_W - ICON_S) / 2, sy + (SHOT_H - ICON_S) / 2);
-        else text_center(cv, F_UI, sx + SHOT_W / 2, sy + SHOT_H / 2 - 14, e->nshots ? "Loading pictures..." : "No pictures yet", C_DIM);
+        if (e->icon) P_img_draw(cv, e->icon, sx + (SHOT_W - ICON_S) / 2, sy + (SHOT_H - ICON_S) / 2);
+        else P_text_center(cv, F_UI, sx + SHOT_W / 2, sy + SHOT_H / 2 - 14, e->nshots ? "Loading pictures..." : "No pictures yet", C_DIM);
     }
     if (e->nshots > 1) {
         int dw = 0;
         for (int i = 0; i < e->nshots; i++) dw += (i == a->shot ? 22 : 8) + 6;
         int dx = sx + (SHOT_W - dw + 6) / 2, dy = sy + SHOT_H + 12;
         for (int i = 0; i < e->nshots; i++) {
-            if (i == a->shot) { draw_hgrad(cv, dx, dy, 22, 8, 4, C_OR0, C_OR1); dx += 28; }
-            else { draw_round_rect(cv, dx, dy, 8, 8, 4, C_LINE); dx += 14; }
+            if (i == a->shot) { P_draw_hgrad(cv, dx, dy, 22, 8, 4, C_OR0, C_OR1); dx += 28; }
+            else { P_draw_round_rect(cv, dx, dy, 8, 8, 4, C_LINE); dx += 14; }
         }
     }
 
     /* info column */
     int rx = 368, rw = SCREEN_W - 16 - rx;
-    draw_shadow(cv, rx, 60, 80, 80, 20, 8, 100);
-    if (e->icon_mid) img_draw(cv, e->icon_mid, rx, 60); else icon_placeholder(cv, rx, 60, 80, e);
+    shadow(cv, rx, 60, 80, 80, 20, 8, 100);
+    if (e->icon_mid) P_img_draw(cv, e->icon_mid, rx, 60); else icon_placeholder(cv, rx, 60, 80, e);
     char v[40], sz[24];
     snprintf(v, sizeof v, "v%s", e->version);
     fmt_size(e->size, sz, sizeof sz);
@@ -1251,7 +1299,7 @@ static void draw_detail(App *a, Canvas *cv, double t)
     case ST_UNKNOWN: snprintf(st, sizeof st, "Older copy on your SD card"); sc = C_GOLD; break;
     default: snprintf(st, sizeof st, "Installed, up to date"); sc = C_MINT; break;
     }
-    draw_circle(cv, rx + 5, 224, 4, sc);
+    P_draw_circle(cv, rx + 5, 224, 4, sc);
     text_clip(cv, F_SM, rx + 16, 212, st, sc == C_FAINT ? C_DIM : sc, rw - 16);
     const char *lab = e->state == ST_NONE ? "INSTALL" : e->state == ST_OK ? "REINSTALL" : "UPDATE";
     action_button(cv, rx, 246, rw, 46, "A", lab, e->state == ST_NONE ? 0 : e->state == ST_OK ? 2 : 1);
@@ -1259,7 +1307,7 @@ static void draw_detail(App *a, Canvas *cv, double t)
         glass(cv, rx, 300, rw, 34, 17, 235);
         int lw = chip_w("X") + 8 + text_w(F_UI, "Remove"), bx = rx + (rw - lw) / 2;
         bx += chip(cv, bx, 317, "X") + 8;
-        text(cv, F_UI, bx, 303, "Remove", C_RED);
+        P_text(cv, F_UI, bx, 303, "Remove", C_RED);
     }
 
     /* description */
@@ -1271,11 +1319,11 @@ static void draw_detail(App *a, Canvas *cv, double t)
     for (int i = 0; i < DESC_VIS && a->dscroll + i < n; i++) {
         const char *l = g_lines[a->dscroll + i];
         uint16_t col = !strncmp(l, "New in ", 7) || !strncmp(l, "Installs to", 11) ? C_DIM : C_TEXT;
-        text(cv, F_UI, DESC_X, DESC_Y + i * F_UI->line_h, l, col);
+        P_text(cv, F_UI, DESC_X, DESC_Y + i * F_UI->line_h, l, col);
     }
     if (n > DESC_VIS) {
         int th = 96 - 20, bh = th * DESC_VIS / n, bby = cy + 10 + (th - bh) * a->dscroll / (n - DESC_VIS);
-        draw_round_rect(cv, SCREEN_W - 30, bby, 4, bh, 2, C_OR0);
+        P_draw_round_rect(cv, SCREEN_W - 30, bby, 4, bh, 2, C_OR0);
     }
 
     const char *h[10]; int nh = 0;
@@ -1290,10 +1338,10 @@ static void draw_detail(App *a, Canvas *cv, double t)
 /* ---------------------------------------------------------------- dialogs */
 static void modal_card(Canvas *cv, int h, int *x, int *y, int *w)
 {
-    draw_blend_rect(cv, 0, 0, SCREEN_W, SCREEN_H, 0, 150);
+    P_draw_blend_rect(cv, 0, 0, SCREEN_W, SCREEN_H, 0, 150);
     *w = 540; *x = (SCREEN_W - *w) / 2; *y = (SCREEN_H - h) / 2 - 10;
-    draw_shadow(cv, *x, *y, *w, h, 26, 18, 160);
-    draw_round_rect(cv, *x, *y, *w, h, 26, C_SURF);
+    shadow(cv, *x, *y, *w, h, 26, 18, 160);
+    P_draw_round_rect(cv, *x, *y, *w, h, 26, C_SURF);
 }
 
 static void draw_progress(App *a, Canvas *cv, double t)
@@ -1302,8 +1350,8 @@ static void draw_progress(App *a, Canvas *cv, double t)
     modal_card(cv, h, &x, &y, &w);
     Entry *e = g_job.entry >= 0 ? &g_apps[g_job.entry] : NULL;
     const Img *pic = g_job.kind == JOB_REMOVE ? a->rm_icon : e ? e->icon_mid : NULL;
-    if (pic) img_draw(cv, pic, x + 24 + (80 - pic->w) / 2, y + 24 + (80 - pic->h) / 2);
-    else if (g_job.kind == JOB_REMOVE) { draw_hgrad(cv, x + 24, y + 24, 80, 80, 20, C_SURF2, C_KEY); }
+    if (pic) P_img_draw(cv, pic, x + 24 + (80 - pic->w) / 2, y + 24 + (80 - pic->h) / 2);
+    else if (g_job.kind == JOB_REMOVE) { P_draw_hgrad(cv, x + 24, y + 24, 80, 80, 20, C_SURF2, C_KEY); }
     else icon_placeholder(cv, x + 24, y + 24, 80, e);
     char title[96], st[120], pct[16] = "";
     if (g_job.kind == JOB_REMOVE) snprintf(title, sizeof title, "Removing %s", a->rm_label);
@@ -1323,23 +1371,23 @@ static void draw_progress(App *a, Canvas *cv, double t)
     else if (!strncmp(st, "Unpacking", 9)) frac = 0.95;
     else if (!strncmp(st, "Copying", 7)) frac = 0.98;
     text_clip(cv, F_SM, x + 124, y + 70, st, C_DIM, w - 148 - 50);
-    if (pct[0]) text_right(cv, F_SM, x + w - 24, y + 70, pct, C_OR0);
+    if (pct[0]) P_text_right(cv, F_SM, x + w - 24, y + 70, pct, C_OR0);
     int bx = x + 24, bw = w - 48, by = y + 126;
-    draw_round_rect(cv, bx, by, bw, 12, 6, C_KEY);
+    P_draw_round_rect(cv, bx, by, bw, 12, 6, C_KEY);
     if (frac >= 0) {
         int fw = (int)(bw * frac);
-        if (fw >= 12) draw_hgrad(cv, bx, by, fw, 12, 6, C_OR0, C_OR1);
+        if (fw >= 12) P_draw_hgrad(cv, bx, by, fw, 12, 6, C_OR0, C_OR1);
     } else {   /* unknown length: a sliding block */
         int pos = (int)((t * 0.7 - (long)(t * 0.7)) * (bw + 120)) - 120;
         int s = pos < 0 ? 0 : pos, e2 = pos + 120 > bw ? bw : pos + 120;
-        if (e2 - s >= 12) draw_hgrad(cv, bx + s, by, e2 - s, 12, 6, C_OR0, C_OR1);
+        if (e2 - s >= 12) P_draw_hgrad(cv, bx + s, by, e2 - s, 12, 6, C_OR0, C_OR1);
     }
     bool can_cancel = g_job.kind == JOB_INSTALL && !strncmp(st, "Downloading", 11);
     if (can_cancel) {
         int lw = chip_w("B") + 8 + text_w(F_SM, "Cancel"), cx = x + (w - lw) / 2;
         cx += chip(cv, cx, y + h - 26, "B") + 8;
-        text(cv, F_SM, cx, y + h - 38, "Cancel", C_DIM);
-    } else text_center(cv, F_SM, x + w / 2, y + h - 38, "Please don't turn off the device", C_FAINT);
+        P_text(cv, F_SM, cx, y + h - 38, "Cancel", C_DIM);
+    } else P_text_center(cv, F_SM, x + w / 2, y + h - 38, "Please don't turn off the device", C_FAINT);
 }
 
 static void draw_result(App *a, Canvas *cv)
@@ -1348,13 +1396,13 @@ static void draw_result(App *a, Canvas *cv)
     modal_card(cv, h, &x, &y, &w);
     Entry *e = &g_apps[g_job.entry >= 0 ? g_job.entry : a->cur];
     int cx = x + w / 2;
-    draw_circle(cv, cx, y + 40, 22, a->result_ok ? C_MINT : C_RED);
+    P_draw_circle(cv, cx, y + 40, 22, a->result_ok ? C_MINT : C_RED);
     if (a->result_ok) { stroke(cv, cx - 9, y + 40, cx - 3, y + 47, 2, C_DARK); stroke(cv, cx - 3, y + 47, cx + 10, y + 33, 2, C_DARK); }
     else { stroke(cv, cx - 7, y + 33, cx + 7, y + 47, 2, C_DARK); stroke(cv, cx + 7, y + 33, cx - 7, y + 47, 2, C_DARK); }
     (void)e;
-    text_center(cv, F_BIG, cx, y + 70, a->result_title, C_TEXT);
+    P_text_center(cv, F_BIG, cx, y + 70, a->result_title, C_TEXT);
     int n = wrap(F_UI, a->result_text, w - 60, 0);
-    for (int i = 0; i < n && i < 2; i++) text_center(cv, F_UI, cx, y + 108 + i * F_UI->line_h, g_lines[i], C_DIM);
+    for (int i = 0; i < n && i < 2; i++) P_text_center(cv, F_UI, cx, y + 108 + i * F_UI->line_h, g_lines[i], C_DIM);
     const char *lab = a->result_restart ? "Restart" : "OK";
     int bw = text_w(F_UI, lab) + 36 + 60;
     action_button(cv, cx - bw / 2, y + h - 56, bw, 42, "A", lab, a->result_ok ? 0 : 2);
@@ -1364,8 +1412,8 @@ static void draw_confirm(App *a, Canvas *cv)
 {
     int x, y, w, h = 220;
     modal_card(cv, h, &x, &y, &w);
-    if (a->rm_icon) img_draw(cv, a->rm_icon, x + 24 + (80 - a->rm_icon->w) / 2, y + 24 + (80 - a->rm_icon->h) / 2);
-    else { draw_hgrad(cv, x + 24, y + 24, 80, 80, 20, C_SURF2, C_KEY); char c1[2] = { a->rm_label[0], 0 }; text_center(cv, F_HUGE, x + 64, y + 39, c1, C_DIM); }
+    if (a->rm_icon) P_img_draw(cv, a->rm_icon, x + 24 + (80 - a->rm_icon->w) / 2, y + 24 + (80 - a->rm_icon->h) / 2);
+    else { P_draw_hgrad(cv, x + 24, y + 24, 80, 80, 20, C_SURF2, C_KEY); char c1[2] = { a->rm_label[0], 0 }; P_text_center(cv, F_HUGE, x + 64, y + 39, c1, C_DIM); }
     char t[96]; snprintf(t, sizeof t, "Remove %s?", a->rm_label);
     text_clip(cv, F_BIG, x + 124, y + 26, t, C_TEXT, w - 148);
     char m[240];
@@ -1373,7 +1421,7 @@ static void draw_confirm(App *a, Canvas *cv)
     else if (a->rm_system) snprintf(m, sizeof m, "This deletes App/%s. It came with RedOnion, so an update may bring it back.", a->rm_folder);
     else snprintf(m, sizeof m, "This deletes App/%s, with its settings and saved data.", a->rm_folder);
     int n = wrap(F_SM, m, w - 148, 0);
-    for (int i = 0; i < n && i < 3; i++) text(cv, F_SM, x + 124, y + 66 + i * F_SM->line_h, g_lines[i], C_DIM);
+    for (int i = 0; i < n && i < 3; i++) P_text(cv, F_SM, x + 124, y + 66 + i * F_SM->line_h, g_lines[i], C_DIM);
     int bw = 200, gap = 16, bx = x + w / 2 - bw - gap / 2, by = y + h - 62;
     action_button(cv, bx, by, bw, 44, "A", "Remove", 3);
     action_button(cv, bx + bw + gap, by, bw, 44, "B", "Keep", 2);
@@ -1383,9 +1431,9 @@ static void draw_help(Canvas *cv)
 {
     int x, y, w, h = 370;
     modal_card(cv, h, &x, &y, &w);
-    if (g_self_icon) img_draw(cv, g_self_icon, x + 28, y + 24);
-    text(cv, F_BIG, x + 64, y + 18, "Garlic Store", C_TEXT);
-    text_right(cv, F_SM, x + w - 28, y + 26, "v" APP_VERSION, C_FAINT);
+    if (g_self_icon) P_img_draw(cv, g_self_icon, x + 28, y + 24);
+    P_text(cv, F_BIG, x + 64, y + 18, "Garlic Store", C_TEXT);
+    P_text_right(cv, F_SM, x + w - 28, y + 26, "v" APP_VERSION, C_FAINT);
     static const char *lines[][2] = {
         { "D-PAD", "choose an app" }, { "A", "open the app's page" }, { "Y", "get or update; history on a page" },
         { "X", "remove an app" }, { "L1/R1", "All, Installed, Updates, Manage" }, { "START", "check the store again" },
@@ -1396,14 +1444,54 @@ static void draw_help(Canvas *cv)
         chip(cv, x + 40, ly + 13, lines[i][0]);
         text_clip(cv, F_UI, x + 150, ly, lines[i][1], C_TEXT, w - 150 - 24);
     }
-    text_center(cv, F_SM, x + w / 2, y + h - 36, "Manage lists every app on the SD card, store or not.", C_FAINT);
+    P_text_center(cv, F_SM, x + w / 2, y + h - 36, "Manage lists every app on the SD card, store or not.", C_FAINT);
 }
 
-static void render(App *a, Canvas *cv, double t)
+static void bases_reset(void) { for (int i = 0; i < NBASE; i++) g_base[i].hash = 0; }
+
+static void render_view(App *a, Canvas *cv, double t)
 {
     if (a->view == V_HISTORY) draw_history(a, cv, t);
     else if (a->view == V_DETAIL) draw_detail(a, cv, t);
     else draw_home(a, cv, t);
+}
+
+/* Find or build the base layer for the screen as it is now. Returns true if it had to be built. */
+static bool base_for(App *a, double t, Base **out)
+{
+    g_phase = PH_RECORD; g_hash = 1469598103934665603ULL;
+    Canvas dummy = { NULL, SCREEN_W, SCREEN_H };
+    render_view(a, &dummy, t);
+    uint64_t h = g_hash;
+    Base *b = NULL, *old = NULL;
+    for (int i = 0; i < NBASE; i++) {
+        if (g_base[i].hash == h && g_base[i].px) { b = &g_base[i]; break; }
+        if (!old || g_base[i].use < old->use) old = &g_base[i];
+    }
+    bool built = false;
+    if (!b) {
+        b = old;
+        if (!b->px) b->px = malloc(SCREEN_W * SCREEN_H * 2);
+        Canvas bc = { b->px, SCREEN_W, SCREEN_H };
+        g_phase = PH_BASE;
+        render_view(a, &bc, t);
+        b->hash = h;
+        built = true;
+    }
+    b->use = ++g_base_clock;
+    g_phase = PH_ALL;
+    *out = b;
+    return built;
+}
+
+static void render(App *a, Canvas *cv, double t)
+{
+    Base *b;
+    base_for(a, t, &b);
+    memcpy(cv->px, b->px, SCREEN_W * SCREEN_H * 2);
+    g_phase = PH_CONTENT;
+    render_view(a, cv, t);
+    g_phase = PH_ALL;
     switch (a->modal) {
     case M_PROGRESS: draw_progress(a, cv, t); break;
     case M_RESULT: draw_result(a, cv); break;
@@ -1412,27 +1500,44 @@ static void render(App *a, Canvas *cv, double t)
     }
     if (t < a->toast_until) {
         int w = text_w(F_UI, a->toast) + 44, x = (SCREEN_W - w) / 2, y = 386;
-        draw_shadow(cv, x, y, w, 42, 21, 10, 120);
-        draw_hgrad(cv, x, y, w, 42, 21, C_OR0, C_OR1);
-        text_center(cv, F_UI, SCREEN_W / 2, y + 7, a->toast, C_DARK);
+        shadow(cv, x, y, w, 42, 21, 10, 120);
+        P_draw_hgrad(cv, x, y, w, 42, 21, C_OR0, C_OR1);
+        P_text_center(cv, F_UI, SCREEN_W / 2, y + 7, a->toast, C_DARK);
     }
 }
 
 /* ---------------------------------------------------------------- decode ahead while idle */
 /* Decode one picture the user is likely to see next. Returns true if it did any work. */
+static bool base_for(App *a, double t, Base **out);
+/* Build the base layer for a nearby selection (sel points at the value to vary). */
+static bool preload_bases(App *a, int *sel, int n, int around)
+{
+    int keep = *sel;
+    bool built = false;
+    for (int d = 1; d < n && d < 9 && !built; d++) {
+        int j = around + (d % 2 ? (d + 1) / 2 : -(d / 2));
+        if (j < 0 || j >= n) continue;
+        *sel = j;
+        Base *b;
+        built = base_for(a, now_s(), &b);
+    }
+    *sel = keep;
+    return built;
+}
+
 static bool preload_step(App *a)
 {
     unsigned before = g_loads;
     if (a->view == V_HISTORY) {
         Entry *e = &g_apps[a->cur];
         for (int k = 0; k < e->nhist && g_loads == before; k++) { hist_img(a->cur, k); hero_get(a->cur, 8 + k, 330); }
-        return g_loads != before;
+        return g_loads != before || preload_bases(a, &a->hsel, e->nhist, a->hsel);
     }
     if (a->view == V_DETAIL) {
         Entry *e = &g_apps[a->cur];
         for (int k = 0; k < e->nshots && g_loads == before; k++) { shot_get(a->cur, k); hero_get(a->cur, k, 330); }
         if (g_loads == before && e->nhist) { hist_img(a->cur, 0); hero_get(a->cur, 8, 330); }
-        return g_loads != before;
+        return g_loads != before || (e->nshots > 1 && preload_bases(a, &a->shot, e->nshots, a->shot));
     }
     if (a->tab == TAB_MANAGE) return false;
     int idx[MAX_APPS], n = tab_list(a->tab, idx), sel = a->sel[a->tab];
@@ -1447,7 +1552,7 @@ static bool preload_step(App *a)
         hero_get(idx[j], 0, 330);
         if (g_loads == before) shot_get(idx[j], 0);
     }
-    return g_loads != before;
+    return g_loads != before || preload_bases(a, &a->sel[a->tab], n, sel);
 }
 
 /* ---------------------------------------------------------------- job results */
