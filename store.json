@@ -6,12 +6,12 @@
     {
       "name": "Garlic Store",
       "folder": "GarlicStore",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "category": "Tools",
       "author": "Willie",
       "summary": "This store: get, update and remove apps over Wi-Fi",
       "description": "Garlic Store is the store you are looking at. It lists the apps on the shelf, installs them into your Apps menu and tells you when an update is ready.\n\nUpdates keep each app's own settings. Removing an app deletes its folder.\n\nGarlic Store updates itself from here too.",
-      "changes": "New Manage tab: see every app on the SD card with its size, and remove any of them. New History timeline on each app page (press Y). The Wi-Fi icon now shows correctly.",
+      "changes": "Snappier: pictures are decoded ahead of time and kept, so moving around no longer waits on them. Lighter shadows and a faster blur.",
       "history": [
         {
           "label": "1.0.0",
@@ -49,9 +49,9 @@
         }
       ],
       "id": "GarlicStore",
-      "size": 676883,
-      "sha256": "4bb8dd335b831ddba76dc785943bef8e51703aee585aee84adc5fe8a4fd5695e",
-      "download": "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/GarlicStore-1.2.0.zip",
+      "size": 678375,
+      "sha256": "8d84872fd34bc67b783c158a63a395a180e558be1424ffbbd9efb5dc0e946dc7",
+      "download": "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/GarlicStore-1.2.1.zip",
       "icon": "apps/GarlicStore/icon.png",
       "screenshots": [
         "apps/GarlicStore/screenshot-1.png",

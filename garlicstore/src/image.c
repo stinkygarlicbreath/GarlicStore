@@ -123,19 +123,24 @@ Img *img_load_cover(const char *path, int tw, int th, int soft, int dim)
     im->a = malloc(tw * th);
     if (!im->px || !im->a) { free(small); img_free(im); return NULL; }
     memset(im->a, 255, tw * th);
+    /* bilinear enlargement in 16.16 fixed point (the Miyoo's CPU is slow with doubles) */
+    int sx_step = (int)(((long long)sw << 16) / tw), sy_step = (int)(((long long)sh << 16) / th);
+    int keep = 256 - dim;
     for (int y = 0; y < th; y++) {
-        double fy = (y + 0.5) * sh / th - 0.5; if (fy < 0) fy = 0;
-        int y0 = (int)fy, y1 = y0 + 1 < sh ? y0 + 1 : y0; double ty = fy - y0;
+        int fy = y * sy_step + sy_step / 2 - 32768; if (fy < 0) fy = 0;
+        int y0 = fy >> 16, y1 = y0 + 1 < sh ? y0 + 1 : y0, ty = (fy >> 8) & 255;
+        const unsigned char *r0 = small + y0 * sw * 3, *r1 = small + y1 * sw * 3;
+        uint16_t *out = im->px + y * tw;
         for (int x = 0; x < tw; x++) {
-            double fx = (x + 0.5) * sw / tw - 0.5; if (fx < 0) fx = 0;
-            int x0 = (int)fx, x1 = x0 + 1 < sw ? x0 + 1 : x0; double tx = fx - x0;
+            int fx = x * sx_step + sx_step / 2 - 32768; if (fx < 0) fx = 0;
+            int x0 = fx >> 16, x1 = x0 + 1 < sw ? x0 + 1 : x0, tx = (fx >> 8) & 255;
             int c[3];
             for (int k = 0; k < 3; k++) {
-                double a = small[(y0 * sw + x0) * 3 + k] * (1 - tx) + small[(y0 * sw + x1) * 3 + k] * tx;
-                double b = small[(y1 * sw + x0) * 3 + k] * (1 - tx) + small[(y1 * sw + x1) * 3 + k] * tx;
-                c[k] = (int)((a * (1 - ty) + b * ty) * (256 - dim) / 256);
+                int top = r0[x0 * 3 + k] * (256 - tx) + r0[x1 * 3 + k] * tx;
+                int bot = r1[x0 * 3 + k] * (256 - tx) + r1[x1 * 3 + k] * tx;
+                c[k] = ((top * (256 - ty) + bot * ty) >> 16) * keep >> 8;
             }
-            im->px[y * tw + x] = (uint16_t)(((c[0] & 0xf8) << 8) | ((c[1] & 0xfc) << 3) | (c[2] >> 3));
+            out[x] = (uint16_t)(((c[0] & 0xf8) << 8) | ((c[1] & 0xfc) << 3) | (c[2] >> 3));
         }
     }
     free(small);

@@ -184,8 +184,10 @@ void draw_circle(Canvas *c, int cx, int cy, int r, uint16_t col)
 /* Soft drop shadow: stacked translucent rounded rectangles growing outwards. */
 void draw_shadow(Canvas *c, int x, int y, int w, int h, int r, int spread, int alpha)
 {
-    for (int i = spread; i > 0; i -= 2)
-        draw_round_blend(c, x - i, y - i + spread / 2, w + 2 * i, h + 2 * i, r + i, 0, alpha / (spread / 2 + 1));
+    /* three soft layers are enough on this small screen, and much cheaper than one per pixel of spread */
+    int step = spread / 3 > 2 ? spread / 3 : 2, layers = (spread + step - 1) / step;
+    for (int i = spread; i > 0; i -= step)
+        draw_round_blend(c, x - i, y - i + spread / 2, w + 2 * i, h + 2 * i, r + i, 0, alpha / (layers + 1));
 }
 
 /* Horizontal two-colour gradient in a rounded rectangle (accent buttons). */

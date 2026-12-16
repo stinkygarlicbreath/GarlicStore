@@ -26,7 +26,7 @@
 #include <strings.h>
 #include <linux/input.h>
 
-#define APP_VERSION "1.2.0"
+#define APP_VERSION "1.2.1"
 #define SELF_FOLDER "GarlicStore"
 #define DEFAULT_URL "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/store.json"
 #define URL_FILE "store_url.txt"
@@ -47,6 +47,7 @@ static void logf_(const char *fmt, ...)
     va_list ap; va_start(ap, fmt); vfprintf(g_log, fmt, ap); va_end(ap);
     fputc('\n', g_log); fflush(g_log);
 }
+static bool g_perf;   /* a file named perf.txt next to the app turns on timing lines in log.txt */
 static volatile sig_atomic_t g_quit;
 static void on_signal(int s) { (void)s; g_quit = 1; }
 static bool exists(const char *p) { struct stat st; return stat(p, &st) == 0; }
@@ -723,61 +724,109 @@ static void byline(Canvas *cv, int x, int y, const Entry *e, int maxw)
     text(cv, F_SM, nx + 16, y, e->category, C_DIM);
 }
 
-/* ---------------------------------------------------------------- picture caches */
+/* ---------------------------------------------------------------- picture cache
+ * Decoding a PNG takes a noticeable moment on the Miyoo, so decoded pictures are kept (least recently
+ * used ones are dropped), and the main loop decodes the next likely pictures while nothing is happening. */
+typedef struct { char key[240]; Img *im; unsigned use; bool used; } Slot;
+#define NCACHE 24
 static Img *g_self_icon;
-static Img *g_hero; static int g_hero_key = -1;    /* blurred backdrop of the selected app */
-static Img *g_shot; static int g_shot_key = -1;    /* screenshot on the detail page */
-static Img *g_himg; static int g_himg_key = -1;    /* picture on the history timeline */
+static Slot g_cache[NCACHE];
+static unsigned g_use_clock, g_loads;
 
 static void caches_reset(void)
 {
-    img_free(g_hero); g_hero = NULL; g_hero_key = -1;
-    img_free(g_shot); g_shot = NULL; g_shot_key = -1;
-    img_free(g_himg); g_himg = NULL; g_himg_key = -1;
+    for (int i = 0; i < NCACHE; i++) { img_free(g_cache[i].im); g_cache[i] = (Slot){ 0 }; }
 }
 
-static Img *hero_get(int i, int s, int h)
+static Slot *cache_slot(const char *key, bool *hit)
 {
-    int key = (i * 16 + s) * 1024 + h;
-    if (key == g_hero_key) return g_hero;
-    img_free(g_hero); g_hero = NULL; g_hero_key = key;
-    Entry *e = &g_apps[i];
-    const char *p = NULL;
-    if (s >= 8 && s - 8 < e->nhist && exists(e->hist[s - 8].path)) p = e->hist[s - 8].path;   /* 8+k: history picture k */
-    else
-    if (s < e->nshots && exists(e->shot_path[s])) p = e->shot_path[s];
-    else if (e->nshots && exists(e->shot_path[0])) p = e->shot_path[0];
-    else if (e->icon_path[0] && exists(e->icon_path)) p = e->icon_path;
-    if (p) g_hero = img_load_cover(p, SCREEN_W, h, 16, 90);
-    return g_hero;
+    Slot *free_s = NULL, *old = NULL;
+    for (int i = 0; i < NCACHE; i++) {
+        Slot *s = &g_cache[i];
+        if (s->used && !strcmp(s->key, key)) { s->use = ++g_use_clock; *hit = true; return s; }
+        if (!s->used) { if (!free_s) free_s = s; }
+        else if (!old || s->use < old->use) old = s;
+    }
+    Slot *s = free_s ? free_s : old;
+    img_free(s->im);
+    *s = (Slot){ 0 };
+    snprintf(s->key, sizeof s->key, "%s", key);
+    s->used = true; s->use = ++g_use_clock;
+    *hit = false;
+    return s;
 }
+
+static Img *cache_picture(const char *path, int w, int h, int round)
+{
+    if (!path || !path[0] || !exists(path)) return NULL;
+    char key[240]; snprintf(key, sizeof key, "P|%d|%d|%s", w, h, path);
+    bool hit; Slot *s = cache_slot(key, &hit);
+    if (hit) return s->im;
+    double t0 = now_s();
+    s->im = img_load(path, w, h);
+    img_round(s->im, round);
+    g_loads++;
+    if (g_perf) logf_("perf: picture %.1f ms %s", (now_s() - t0) * 1000, path);
+    return s->im;
+}
+
+/* Blurred, darkened copy of a picture with the fades already applied, ready to copy to the screen. */
+static Img *cache_backdrop(const char *path, int h)
+{
+    if (!path || !path[0] || !exists(path)) return NULL;
+    char key[240]; snprintf(key, sizeof key, "B|%d|%s", h, path);
+    bool hit; Slot *s = cache_slot(key, &hit);
+    if (hit) return s->im;
+    double t0 = now_s();
+    Img *im = img_load_cover(path, SCREEN_W, h, 16, 90);
+    if (im) {
+        Canvas c = { im->px, im->w, im->h };
+        for (int y = 0; y < 64 && y < h; y++) draw_blend_rect(&c, 0, y, SCREEN_W, 1, 0, (64 - y) * 2);
+        int f0 = h - 110;
+        for (int y = f0 < 0 ? 0 : f0; y < h; y++) {
+            int a = (y - f0) * 256 / (h - f0);
+            draw_blend_rect(&c, 0, y, SCREEN_W, 1, C_BG, a * a / 256);
+        }
+    }
+    s->im = im;
+    g_loads++;
+    if (g_perf) logf_("perf: backdrop %.1f ms %s", (now_s() - t0) * 1000, path);
+    return im;
+}
+
+static const char *backdrop_src(int i, int s)
+{
+    Entry *e = &g_apps[i];
+    if (s >= 8 && s - 8 < e->nhist && e->hist[s - 8].path[0] && exists(e->hist[s - 8].path)) return e->hist[s - 8].path;   /* 8+k: history picture k */
+    if (s < e->nshots && exists(e->shot_path[s])) return e->shot_path[s];
+    if (e->nshots && exists(e->shot_path[0])) return e->shot_path[0];
+    if (e->icon_path[0] && exists(e->icon_path)) return e->icon_path;
+    return NULL;
+}
+
+static Img *hero_get(int i, int s, int h) { return cache_backdrop(backdrop_src(i, s), h); }
 
 #define SHOT_W 336
 #define SHOT_H 252
 static Img *shot_get(int i, int s)
 {
-    int key = i * 8 + s;
-    if (key == g_shot_key) return g_shot;
-    img_free(g_shot); g_shot = NULL; g_shot_key = key;
     Entry *e = &g_apps[i];
-    if (s < e->nshots && exists(e->shot_path[s])) { g_shot = img_load(e->shot_path[s], SHOT_W, SHOT_H); img_round(g_shot, 16); }
-    return g_shot;
+    return s < e->nshots ? cache_picture(e->shot_path[s], SHOT_W, SHOT_H, 16) : NULL;
 }
 
-/* The backdrop: blurred picture across the top, fading into the dotted page. */
+/* The page behind everything: dotted background, then the backdrop picture on top. */
+static uint16_t *g_bg;
 static void draw_backdrop(Canvas *cv, Img *hero, int h)
 {
-    draw_fill(cv, 0, 0, SCREEN_W, SCREEN_H, C_BG);
-    for (int y = 11; y < SCREEN_H; y += 22)
-        for (int x = 11; x < SCREEN_W; x += 22) draw_fill(cv, x, y, 2, 2, C_DOT);
-    if (!hero) return;
-    img_draw(cv, hero, 0, 0);
-    for (int y = 0; y < 64; y++) draw_blend_rect(cv, 0, y, SCREEN_W, 1, 0, (64 - y) * 2);
-    int f0 = h - 110;
-    for (int y = f0; y < h; y++) {
-        int a = (y - f0) * 256 / (h - f0);
-        draw_blend_rect(cv, 0, y, SCREEN_W, 1, C_BG, a * a / 256);
+    if (!g_bg) {
+        g_bg = malloc(SCREEN_W * SCREEN_H * 2);
+        Canvas b = { g_bg, SCREEN_W, SCREEN_H };
+        draw_fill(&b, 0, 0, SCREEN_W, SCREEN_H, C_BG);
+        for (int y = 11; y < SCREEN_H; y += 22)
+            for (int x = 11; x < SCREEN_W; x += 22) draw_fill(&b, x, y, 2, 2, C_DOT);
     }
+    memcpy(cv->px, g_bg, SCREEN_W * SCREEN_H * 2);
+    if (hero && hero->w == SCREEN_W) memcpy(cv->px, hero->px, (size_t)SCREEN_W * (hero->h < h ? hero->h : h) * 2);
 }
 
 /* ---------------------------------------------------------------- status (clock, Wi-Fi, battery) */
@@ -1093,15 +1142,7 @@ static int detail_lines(const Entry *e, int maxw)
 /* ---------------------------------------------------------------- history timeline */
 #define HIMG_W 368
 #define HIMG_H 276
-static Img *hist_img(int i, int k)
-{
-    int key = i * 16 + k;
-    if (key == g_himg_key) return g_himg;
-    img_free(g_himg); g_himg = NULL; g_himg_key = key;
-    Hist *h = &g_apps[i].hist[k];
-    if (h->path[0] && exists(h->path)) { g_himg = img_load(h->path, HIMG_W, HIMG_H); img_round(g_himg, 16); }
-    return g_himg;
-}
+static Img *hist_img(int i, int k) { return cache_picture(g_apps[i].hist[k].path, HIMG_W, HIMG_H, 16); }
 
 static void draw_history(App *a, Canvas *cv, double t)
 {
@@ -1377,6 +1418,38 @@ static void render(App *a, Canvas *cv, double t)
     }
 }
 
+/* ---------------------------------------------------------------- decode ahead while idle */
+/* Decode one picture the user is likely to see next. Returns true if it did any work. */
+static bool preload_step(App *a)
+{
+    unsigned before = g_loads;
+    if (a->view == V_HISTORY) {
+        Entry *e = &g_apps[a->cur];
+        for (int k = 0; k < e->nhist && g_loads == before; k++) { hist_img(a->cur, k); hero_get(a->cur, 8 + k, 330); }
+        return g_loads != before;
+    }
+    if (a->view == V_DETAIL) {
+        Entry *e = &g_apps[a->cur];
+        for (int k = 0; k < e->nshots && g_loads == before; k++) { shot_get(a->cur, k); hero_get(a->cur, k, 330); }
+        if (g_loads == before && e->nhist) { hist_img(a->cur, 0); hero_get(a->cur, 8, 330); }
+        return g_loads != before;
+    }
+    if (a->tab == TAB_MANAGE) return false;
+    int idx[MAX_APPS], n = tab_list(a->tab, idx), sel = a->sel[a->tab];
+    if (sel >= n) sel = n - 1;
+    if (sel < 0) sel = 0;
+    for (int d = 0; d < n && d < 12 && g_loads == before; d++) {   /* nearest icons first */
+        int j = ((sel + (d % 2 ? (d + 1) / 2 : -(d / 2))) % n + n) % n;
+        hero_get(idx[j], 0, 236);
+    }
+    for (int d = 0; d < n && d < 6 && g_loads == before; d++) {
+        int j = ((sel + (d % 2 ? (d + 1) / 2 : -(d / 2))) % n + n) % n;
+        hero_get(idx[j], 0, 330);
+        if (g_loads == before) shot_get(idx[j], 0);
+    }
+    return g_loads != before;
+}
+
 /* ---------------------------------------------------------------- job results */
 static void after_job(App *a)
 {
@@ -1561,6 +1634,7 @@ int main(int argc, char **argv)
     signal(SIGPIPE, SIG_IGN);
     logf_("Garlic Store %s starting", APP_VERSION);
     mkdir(CACHE_DIR, 0755);
+    g_perf = exists("perf.txt");
     mkdir(CACHE_DIR "/img", 0755);
 
     /* dark palette: graphite surfaces, warm orange accent */
@@ -1610,7 +1684,7 @@ int main(int argc, char **argv)
     a->dirty = true;
 
     bool running = true;
-    double last_off_check = 0, last_anim = 0;
+    double last_off_check = 0, last_anim = 0, last_input = 0;
     int last_state = -1, wait_frames = 0;
     bool wait_job = false;
     while (running && !g_quit && !a->restart) {
@@ -1666,7 +1740,7 @@ int main(int argc, char **argv)
         if (in.released[B_MENU] && !in.other_since_menu && !busy) running = false;
 
         handle_input(a, &in);
-        if (any) a->dirty = true;
+        if (any) { a->dirty = true; last_input = t; }
 
         int state = (t < a->toast_until) | (a->modal << 1) | (g_job.kind << 4) | (a->net << 8);
         if (state != last_state) { a->dirty = true; last_state = state; }
@@ -1674,12 +1748,21 @@ int main(int argc, char **argv)
         if ((a->modal == M_PROGRESS || (g_job.kind == JOB_REFRESH && a->view == V_LIST)) && t - last_anim > 0.1) { a->dirty = true; last_anim = t; }
 
         if (a->dirty || shot[0]) {
+            double r0 = now_s();
             render(a, &cv, t);
+            double r1 = now_s();
             present(&o);
+            if (g_perf) logf_("perf: frame view %d tab %d modal %d  draw %.1f ms  show %.1f ms", a->view, a->tab, a->modal, (r1 - r0) * 1000, (now_s() - r1) * 1000);
             a->dirty = false;
             if (shot[0]) SDL_SaveBMP(o.surf, shot);
         }
-        if (!scripted) usleep(any ? 12000 : 25000);
+        bool worked = false;
+        if (!any && !a->dirty && !a->modal && (scripted || t - last_input > 0.2)) {
+            double p0 = now_s();
+            worked = preload_step(a);
+            if (worked && g_perf) logf_("perf: preloaded in %.1f ms", (now_s() - p0) * 1000);
+        }
+        if (!scripted && !worked) usleep(any ? 12000 : 25000);
     }
 
     if (g_job.kind == JOB_REFRESH || g_job.kind == JOB_ASSETS) job_cancel();
