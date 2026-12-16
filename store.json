@@ -92,6 +92,27 @@
         "apps/LeonidaMap/screenshot-1.png",
         "apps/LeonidaMap/screenshot-2.png"
       ]
+    },
+    {
+      "name": "Panels",
+      "folder": "Panels",
+      "version": "1.0.0",
+      "category": "Reading",
+      "author": "Willie",
+      "summary": "Comic, zine and manga reader",
+      "description": "Read comics, zines and manga on the Miyoo.\n\nPut CBZ, CBR or folders of pictures (JPEG, PNG, GIF, WebP) in the Comics folder on the SD card. The first start adds two little sample comics.\n\nManga reads right to left: it switches on by itself for books marked as manga, and Y toggles it. Fit width or whole page (X), zoom (L1/R1), turn the screen to hold the Miyoo sideways, and plain margins are trimmed. A moves on one screen at a time, then turns the page.\n\nEvery book remembers its page. At the end of a chapter Panels offers the next one, and L2/R2 jump between books. SELECT shows the page bar, START the settings, MENU quits.",
+      "changes": "First release.",
+      "id": "Panels",
+      "size": 3356020,
+      "sha256": "6e26527d5af040e19748a06a5dfbc36a982504bdd546f10f58495ecf141f664c",
+      "download": "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/Panels-1.0.0.zip",
+      "icon": "apps/Panels/icon.png",
+      "screenshots": [
+        "apps/Panels/screenshot-1.png",
+        "apps/Panels/screenshot-2.png",
+        "apps/Panels/screenshot-3.png",
+        "apps/Panels/screenshot-4.png"
+      ]
     }
   ]
 }
