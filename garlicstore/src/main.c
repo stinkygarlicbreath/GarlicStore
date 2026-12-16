@@ -16,6 +16,7 @@
 #include <string.h>
 #include <stdarg.h>
 #include <time.h>
+#include <math.h>
 #include <signal.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -23,7 +24,7 @@
 #include <sys/wait.h>
 #include <linux/input.h>
 
-#define APP_VERSION "1.0.2"
+#define APP_VERSION "1.1.0"
 #define SELF_FOLDER "GarlicStore"
 #define DEFAULT_URL "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/store.json"
 #define URL_FILE "store_url.txt"
@@ -129,7 +130,8 @@ static void fmt_size(long b, char *out, size_t n)
 }
 
 /* ---------------------------------------------------------------- colors */
-static uint16_t C_BG, C_PANEL, C_PANEL2, C_KEY, C_TEXT, C_DIM, C_GREEN, C_AMBER, C_RED, C_DARK, C_SEL, C_BLUE;
+static uint16_t C_BG, C_SURF, C_SURF2, C_KEY, C_LINE, C_DOT, C_TEXT, C_DIM, C_FAINT, C_WHITE,
+                C_OR0, C_OR1, C_MINT, C_GOLD, C_LAV, C_AMBER, C_RED, C_RED2, C_DARK;
 
 /* ---------------------------------------------------------------- input */
 enum { B_UP, B_DOWN, B_LEFT, B_RIGHT, B_A, B_B, B_X, B_Y, B_L1, B_R1, B_L2, B_R2, B_SELECT, B_START, B_MENU, B_COUNT };
@@ -190,14 +192,17 @@ static bool rep(Input *in, int b)
 /* ---------------------------------------------------------------- store data */
 enum { ST_NONE, ST_OK, ST_UPDATE, ST_UNKNOWN };
 
+#define MAX_SHOTS 4
 typedef struct {
     char id[48], name[64], folder[64], version[24], category[32], author[48];
     char summary[200], changes[300];
     char *desc;
     char url[512], sha[80];
     long size;
-    char icon_url[512], shot_url[512], icon_path[256], shot_path[256];
-    Img *icon, *icon_big, *shot;
+    char icon_url[512], icon_path[256];
+    char shot_url[MAX_SHOTS][512], shot_path[MAX_SHOTS][256];
+    int nshots;
+    Img *icon, *icon_mid;       /* 88 px for the grid, 80 px for cards */
     char inst_ver[24];
     int state;
     bool self;
@@ -235,8 +240,8 @@ static bool safe_name(const char *s)
 
 static void entry_free_images(Entry *e)
 {
-    img_free(e->icon); img_free(e->icon_big); img_free(e->shot);
-    e->icon = e->icon_big = e->shot = NULL;
+    img_free(e->icon); img_free(e->icon_mid);
+    e->icon = e->icon_mid = NULL;
 }
 
 static void scan_installed(void)
@@ -261,10 +266,9 @@ static void load_images(void)
     for (int i = 0; i < g_napps; i++) {
         Entry *e = &g_apps[i];
         if (!e->icon && e->icon_path[0] && exists(e->icon_path)) {
-            e->icon = img_load(e->icon_path, 64, 64);
-            e->icon_big = img_load(e->icon_path, 96, 96);
+            e->icon = img_load(e->icon_path, 88, 88); img_round(e->icon, 22);
+            e->icon_mid = img_load(e->icon_path, 80, 80); img_round(e->icon_mid, 20);
         }
-        if (!e->shot && e->shot_path[0] && exists(e->shot_path)) e->shot = img_load(e->shot_path, 272, 204);
     }
 }
 
@@ -305,10 +309,14 @@ static bool store_load(const char *path)
         e->size = (long)json_num(&d, c, "size", 0);
         resolve_url(json_str(&d, c, "icon", ""), e->icon_url, sizeof e->icon_url);
         int shots = json_get(&d, c, "screenshots");
-        const char *s0 = shots >= 0 && d.n[shots].type == J_ARR && d.n[shots].first >= 0 && d.n[d.n[shots].first].type == J_STR ? d.n[d.n[shots].first].str : "";
-        resolve_url(s0, e->shot_url, sizeof e->shot_url);
+        if (shots >= 0 && d.n[shots].type == J_ARR)
+            for (int k = d.n[shots].first; k >= 0 && e->nshots < MAX_SHOTS; k = d.n[k].next) {
+                if (d.n[k].type != J_STR || !d.n[k].str[0]) continue;
+                resolve_url(d.n[k].str, e->shot_url[e->nshots], sizeof e->shot_url[0]);
+                snprintf(e->shot_path[e->nshots], sizeof e->shot_path[0], CACHE_DIR "/img/%s-%s-shot%d.png", e->id, e->version, e->nshots + 1);
+                e->nshots++;
+            }
         if (e->icon_url[0]) snprintf(e->icon_path, sizeof e->icon_path, CACHE_DIR "/img/%s-%s-icon.png", e->id, e->version);
-        if (e->shot_url[0]) snprintf(e->shot_path, sizeof e->shot_path, CACHE_DIR "/img/%s-%s-shot.png", e->id, e->version);
         e->self = !strcmp(e->folder, SELF_FOLDER);
         if (!e->url[0] || !e->sha[0]) { free(e->desc); memset(e, 0, sizeof *e); continue; }
         g_napps++;
@@ -377,7 +385,7 @@ static void job_status_text(char *out, size_t n)
 
 static void start_refresh(void) { job_start(JOB_REFRESH, -1, "fetch", g_url, STORE_CACHE, NULL, NULL); }
 
-/* Download icons and the first screenshot of every app that isn't cached yet. */
+/* Download the icons and screenshots of every app that aren't cached yet. */
 static bool start_assets(void)
 {
     FILE *f = fopen(NEED_FILE, "w");
@@ -386,7 +394,8 @@ static bool start_assets(void)
     for (int i = 0; i < g_napps; i++) {
         Entry *e = &g_apps[i];
         if (e->icon_url[0] && !exists(e->icon_path)) { fprintf(f, "%s %s\n", e->icon_url, e->icon_path); n++; }
-        if (e->shot_url[0] && !exists(e->shot_path)) { fprintf(f, "%s %s\n", e->shot_url, e->shot_path); n++; }
+        for (int k = 0; k < e->nshots; k++)
+            if (!exists(e->shot_path[k])) { fprintf(f, "%s %s\n", e->shot_url[k], e->shot_path[k]); n++; }
     }
     fclose(f);
     return n ? job_start(JOB_ASSETS, -1, "getlist", NEED_FILE, NULL, NULL, NULL) : false;
@@ -402,6 +411,7 @@ typedef struct {
     int sel[TAB_N], scroll[TAB_N];
     int cur;                    /* entry shown on the detail page */
     int dscroll;                /* detail text scroll, in lines */
+    int shot;                   /* screenshot shown on the detail page */
     int net;                    /* 0 refreshing, 1 online, 2 offline */
     bool had_cache;
     char result_title[64], result_text[200]; bool result_ok, result_restart;
@@ -469,6 +479,18 @@ static void text_clip(Canvas *cv, const Font *f, int x, int y, const char *s, ui
     text(cv, f, text(cv, f, x, y, buf, col), y, "...", col);
 }
 
+/* Shorten s with "..." so it fits in maxw pixels. */
+static void clip_str(const Font *f, const char *s, int maxw, char *out, size_t n)
+{
+    snprintf(out, n, "%s", s);
+    if (text_w(f, out) <= maxw) return;
+    int ell = text_w(f, "...");
+    size_t l = strlen(out);
+    while (l && text_w(f, out) + ell > maxw) out[--l] = 0;
+    while (l && out[l - 1] == ' ') out[--l] = 0;
+    snprintf(out + l, n - l, "...");
+}
+
 /* Word-wrap s into lines of at most maxw pixels. Returns the number of lines; '\n' starts a new line. */
 #define MAX_LINES 200
 static char g_lines[MAX_LINES][120];
@@ -490,113 +512,374 @@ static int wrap(const Font *f, const char *s, int maxw, int start)
     return n;
 }
 
-static void pill(Canvas *cv, int xr, int y, const char *label, uint16_t bg, uint16_t fg)
+/* A soft line with round ends (check marks, arrows). */
+static void stroke(Canvas *cv, float x0, float y0, float x1, float y1, int r, uint16_t col)
 {
-    int w = text_w(F_UI, label) + 28;
-    draw_round_rect(cv, xr - w, y, w, 32, 16, bg);
-    text_center(cv, F_UI, xr - w / 2, y + 4, label, fg);
+    float dx = x1 - x0, dy = y1 - y0;
+    int n = (int)(fabsf(dx) > fabsf(dy) ? fabsf(dx) : fabsf(dy)) + 1;
+    for (int i = 0; i <= n; i++) draw_circle(cv, (int)(x0 + dx * i / n + 0.5f), (int)(y0 + dy * i / n + 0.5f), r, col);
+}
+static void mark_check(Canvas *cv, int cx, int cy, uint16_t col)
+{
+    stroke(cv, cx - 5, cy, cx - 2, cy + 4, 1, col);
+    stroke(cv, cx - 2, cy + 4, cx + 5, cy - 4, 1, col);
+}
+static void mark_down(Canvas *cv, int cx, int cy, uint16_t col)
+{
+    stroke(cv, cx, cy - 6, cx, cy + 5, 1, col);
+    stroke(cv, cx - 5, cy, cx, cy + 5, 1, col);
+    stroke(cv, cx + 5, cy, cx, cy + 5, 1, col);
+}
+
+/* Frosted panel: the surface colour laid over whatever is behind it. */
+static void glass(Canvas *cv, int x, int y, int w, int h, int r, int alpha)
+{
+    draw_round_blend(cv, x, y, w, h, r, C_SURF, alpha);
+}
+
+/* A button letter in a round key, coloured like the face buttons. Returns its width. */
+static int chip_w(const char *s) { int w = text_w(F_SM, s) + 14; return w < 26 ? 26 : w; }
+static int chip(Canvas *cv, int x, int cy, const char *s)
+{
+    uint16_t fg = C_TEXT;
+    if (!strcmp(s, "A")) fg = C_MINT; else if (!strcmp(s, "B")) fg = C_RED;
+    else if (!strcmp(s, "X")) fg = C_LAV; else if (!strcmp(s, "Y")) fg = C_GOLD;
+    int w = chip_w(s);
+    draw_round_rect(cv, x, cy - 13, w, 26, 13, C_KEY);
+    text_center(cv, F_SM, x + w / 2, cy - 12, s, fg);
+    return w;
+}
+
+/* Small rounded label ("v1.1.0", "2.4 MB"). Returns its width. */
+static int tag(Canvas *cv, int x, int y, const char *s, uint16_t fg, uint16_t tint, int alpha)
+{
+    int w = text_w(F_SM, s) + 20;
+    draw_round_blend(cv, x, y, w, 26, 13, tint, alpha);
+    text(cv, F_SM, x + 10, y + 1, s, fg);
+    return w;
 }
 
 static void icon_placeholder(Canvas *cv, int x, int y, int s, const Entry *e)
 {
-    draw_round_rect(cv, x, y, s, s, s / 5, C_KEY);
-    char l[2] = { e->name[0] ? e->name[0] : '?', 0 };
-    const Font *f = s >= 90 ? F_HUGE : F_BIG;
+    draw_hgrad(cv, x, y, s, s, s / 4, C_SURF2, C_KEY);
+    char l[2] = { e && e->name[0] ? e->name[0] : '?', 0 };
+    const Font *f = s >= 70 ? F_HUGE : F_BIG;
     text_center(cv, f, x + s / 2, y + (s - f->line_h) / 2, l, C_DIM);
 }
 
-/* ---------------------------------------------------------------- screens */
-static const char *tab_names[TAB_N] = { "All", "Installed", "Updates" };
-
-static void draw_header(App *a, Canvas *cv)
+/* "by Willie  .  Maps" */
+static void byline(Canvas *cv, int x, int y, const Entry *e, int maxw)
 {
-    draw_fill(cv, 0, 0, SCREEN_W, 52, C_PANEL);
-    if (a->view == V_DETAIL) {
-        text(cv, F_UI, 18, 14, "< B", C_DIM);
-        text_clip(cv, F_BIG, 70, 9, g_store_name, C_AMBER, 520);
+    char by[80]; snprintf(by, sizeof by, "by %s", e->author[0] ? e->author : "unknown");
+    int bw = text_w(F_SM, by);
+    if (!e->category[0] || bw + 20 + text_w(F_SM, e->category) > maxw) { text_clip(cv, F_SM, x, y, by, C_DIM, maxw); return; }
+    int nx = text(cv, F_SM, x, y, by, C_DIM);
+    draw_circle(cv, nx + 8, y + 12, 2, C_FAINT);
+    text(cv, F_SM, nx + 16, y, e->category, C_DIM);
+}
+
+/* ---------------------------------------------------------------- picture caches */
+static Img *g_self_icon;
+static Img *g_hero; static int g_hero_key = -1;    /* blurred backdrop of the selected app */
+static Img *g_shot; static int g_shot_key = -1;    /* screenshot on the detail page */
+
+static void caches_reset(void)
+{
+    img_free(g_hero); g_hero = NULL; g_hero_key = -1;
+    img_free(g_shot); g_shot = NULL; g_shot_key = -1;
+}
+
+static Img *hero_get(int i, int s, int h)
+{
+    int key = (i * 8 + s) * 1024 + h;
+    if (key == g_hero_key) return g_hero;
+    img_free(g_hero); g_hero = NULL; g_hero_key = key;
+    Entry *e = &g_apps[i];
+    const char *p = NULL;
+    if (s < e->nshots && exists(e->shot_path[s])) p = e->shot_path[s];
+    else if (e->nshots && exists(e->shot_path[0])) p = e->shot_path[0];
+    else if (e->icon_path[0] && exists(e->icon_path)) p = e->icon_path;
+    if (p) g_hero = img_load_cover(p, SCREEN_W, h, 16, 90);
+    return g_hero;
+}
+
+#define SHOT_W 336
+#define SHOT_H 252
+static Img *shot_get(int i, int s)
+{
+    int key = i * 8 + s;
+    if (key == g_shot_key) return g_shot;
+    img_free(g_shot); g_shot = NULL; g_shot_key = key;
+    Entry *e = &g_apps[i];
+    if (s < e->nshots && exists(e->shot_path[s])) { g_shot = img_load(e->shot_path[s], SHOT_W, SHOT_H); img_round(g_shot, 16); }
+    return g_shot;
+}
+
+/* The backdrop: blurred picture across the top, fading into the dotted page. */
+static void draw_backdrop(Canvas *cv, Img *hero, int h)
+{
+    draw_fill(cv, 0, 0, SCREEN_W, SCREEN_H, C_BG);
+    for (int y = 11; y < SCREEN_H; y += 22)
+        for (int x = 11; x < SCREEN_W; x += 22) draw_fill(cv, x, y, 2, 2, C_DOT);
+    if (!hero) return;
+    img_draw(cv, hero, 0, 0);
+    for (int y = 0; y < 64; y++) draw_blend_rect(cv, 0, y, SCREEN_W, 1, 0, (64 - y) * 2);
+    int f0 = h - 110;
+    for (int y = f0; y < h; y++) {
+        int a = (y - f0) * 256 / (h - f0);
+        draw_blend_rect(cv, 0, y, SCREEN_W, 1, C_BG, a * a / 256);
+    }
+}
+
+/* ---------------------------------------------------------------- status (clock, Wi-Fi, battery) */
+static char g_clock[16];
+static int g_wifi = -1, g_batt = -1;
+static double g_status_t = -100;
+
+static bool status_poll(double t)
+{
+    char clk[16];
+    time_t now = time(NULL); struct tm tm; localtime_r(&now, &tm);
+    int h12 = tm.tm_hour % 12 ? tm.tm_hour % 12 : 12;
+    snprintf(clk, sizeof clk, "%d:%02d %s", h12, tm.tm_min, tm.tm_hour < 12 ? "AM" : "PM");
+    bool changed = strcmp(clk, g_clock) != 0;
+    snprintf(g_clock, sizeof g_clock, "%s", clk);
+    if (t - g_status_t < 10) return changed;
+    g_status_t = t;
+    int wifi = 0, batt = -1;
+    if (getenv("PC_FAKE_STATUS")) { wifi = 1; batt = 82; }
+    else {
+        char *s = read_all("/sys/class/net/wlan0/operstate");
+        if (s) { wifi = !strncmp(s, "up", 2); free(s); }
+        s = read_all("/tmp/percBat");
+        if (s) { batt = atoi(s); free(s); if (batt < 0 || batt > 100) batt = -1; }
+    }
+    if (wifi != g_wifi || batt != g_batt) changed = true;
+    g_wifi = wifi; g_batt = batt;
+    return changed;
+}
+
+static void top_bar(App *a, Canvas *cv, double t)
+{
+    (void)a; (void)t;
+    if (!g_clock[0]) status_poll(t);
+    /* left: the store's badge */
+    int x = 12, y = 10, h = 38;
+    int w = 7 + 26 + 9 + text_w(F_UI, g_store_name) + 11 + 2 + 11 + text_w(F_UI, "store") + 16;
+    draw_shadow(cv, x, y, w, h, 19, 6, 60);
+    glass(cv, x, y, w, h, 19, 225);
+    if (g_self_icon) img_draw(cv, g_self_icon, x + 7, y + 6);
+    int tx = text(cv, F_UI, x + 7 + 26 + 9, y + 5, g_store_name, C_TEXT) + 11;
+    draw_fill(cv, tx, y + 10, 2, 18, C_LINE);
+    text(cv, F_UI, tx + 13, y + 5, "store", C_OR0);
+
+    /* right: Wi-Fi, time, battery */
+    int cw = text_w(F_UI, g_clock);
+    char pct[8] = ""; if (g_batt >= 0) snprintf(pct, sizeof pct, "%d%%", g_batt);
+    int bw = g_batt >= 0 ? 10 + 25 + 6 + text_w(F_SM, pct) : 0;
+    w = 14 + 19 + 11 + cw + bw + 14;
+    x = SCREEN_W - 12 - w;
+    draw_shadow(cv, x, y, w, h, 19, 6, 60);
+    glass(cv, x, y, w, h, 19, 225);
+    int bx = x + 14;
+    for (int i = 0; i < 3; i++) {
+        int bh = 6 + i * 4;
+        draw_round_rect(cv, bx + i * 7, y + 26 - bh, 5, bh, 2, g_wifi > 0 ? C_TEXT : C_LINE);
+    }
+    if (g_wifi == 0) stroke(cv, bx - 1, y + 11, bx + 19, y + 28, 1, C_RED);
+    bx += 19 + 11;
+    text(cv, F_UI, bx, y + 5, g_clock, C_TEXT);
+    if (g_batt >= 0) {
+        bx += cw + 10;
+        draw_round_rect(cv, bx, y + 12, 22, 14, 4, C_DIM);
+        draw_round_rect(cv, bx + 2, y + 14, 18, 10, 3, C_SURF);
+        int fw = 16 * g_batt / 100; if (fw < 2) fw = 2;
+        draw_round_rect(cv, bx + 3, y + 15, fw, 8, 2, g_batt <= 15 ? C_RED : g_batt <= 30 ? C_AMBER : C_MINT);
+        draw_round_rect(cv, bx + 22, y + 16, 3, 6, 1, C_DIM);
+        text(cv, F_SM, bx + 31, y + 8, pct, C_DIM);
+    }
+}
+
+/* Footer: one frosted pill per button. items holds pairs: button, label. */
+static void hint_bar(Canvas *cv, const char *const *items, int n)
+{
+    int x = 12, y = 438, h = 34;
+    for (int i = 0; i < n; i++) {
+        const char *k = items[i * 2], *l = items[i * 2 + 1];
+        int w = 4 + chip_w(k) + 8 + text_w(F_UI, l) + 14;
+        if (x + w > SCREEN_W - 12) break;
+        glass(cv, x, y, w, h, 17, 235);
+        int cx = x + 4 + chip(cv, x + 4, y + 17, k) + 8;
+        text(cv, F_UI, cx, y + 3, l, C_TEXT);
+        x += w + 8;
+    }
+}
+
+/* Big accent button with a face-button key inside. */
+static void action_button(Canvas *cv, int x, int y, int w, int h, const char *key, const char *label, int style)
+{
+    uint16_t fg = C_DARK;
+    if (style == 0) draw_hgrad(cv, x, y, w, h, h / 2, C_OR0, C_OR1);
+    else if (style == 1) draw_hgrad(cv, x, y, w, h, h / 2, C_GOLD, C_OR0);
+    else if (style == 2) { draw_round_rect(cv, x, y, w, h, h / 2, C_KEY); fg = C_TEXT; }
+    else { draw_hgrad(cv, x, y, w, h, h / 2, C_RED, C_RED2); }
+    int lw = text_w(F_UI, label), kw = key ? 26 + 10 : 0;
+    int sx = x + (w - kw - lw) / 2;
+    if (key) {
+        draw_round_blend(cv, sx, y + (h - 26) / 2, 26, 26, 13, 0, style == 2 ? 90 : 60);
+        text_center(cv, F_SM, sx + 13, y + (h - 26) / 2 + 1, key, style == 2 ? C_TEXT : C_WHITE);
+    }
+    text(cv, F_UI, sx + kw, y + (h - F_UI->line_h) / 2, label, fg);
+}
+
+/* ---------------------------------------------------------------- home screen */
+static const char *tab_names[TAB_N] = { "All", "Installed", "Updates" };
+#define GRID_COLS 5
+#define GRID_Y 300
+#define TILE_W 104
+#define ICON_S 88
+
+static void notice(Canvas *cv, int y, const char *msg, uint16_t col)
+{
+    int w = text_w(F_SM, msg) + 28;
+    glass(cv, 12, y, w, 28, 14, 225);
+    draw_circle(cv, 25, y + 14, 4, col);
+    text(cv, F_SM, 34, y + 2, msg, col == C_FAINT ? C_DIM : col);
+}
+
+static void app_card(Canvas *cv, const Entry *e, const char *empty)
+{
+    int x = 16, y = 112, w = SCREEN_W - 32, h = 116;
+    draw_shadow(cv, x, y, w, h, 24, 14, 110);
+    glass(cv, x, y, w, h, 24, 205);
+    if (!e) {
+        if (g_self_icon) img_draw(cv, g_self_icon, x + 24, y + (h - 26) / 2);
+        text_clip(cv, F_BIG, x + 64, y + (h - F_BIG->line_h) / 2, empty, C_DIM, w - 90);
         return;
     }
-    text_clip(cv, F_BIG, 16, 9, g_store_name, C_AMBER, 210);
-    int x = SCREEN_W - 12;
+    int ix = x + 18, iy = y + (h - 80) / 2;
+    draw_shadow(cv, ix, iy, 80, 80, 20, 8, 90);
+    if (e->icon_mid) img_draw(cv, e->icon_mid, ix, iy); else icon_placeholder(cv, ix, iy, 80, e);
+
+    const char *lab; int style;
+    switch (e->state) {
+    case ST_NONE: lab = "GET"; style = 0; break;
+    case ST_UPDATE: case ST_UNKNOWN: lab = "UPDATE"; style = 1; break;
+    default: lab = "INSTALLED"; style = 2; break;
+    }
+    int bw = text_w(F_UI, lab) + 36 + 40, bh = 46;
+    if (bw < 150) bw = 150;
+    int bx = x + w - 18 - bw, by = y + (h - bh) / 2;
+    if (style == 2) {
+        draw_round_rect(cv, bx, by, bw, bh, bh / 2, C_SURF2);
+        int lw = text_w(F_UI, lab), sx = bx + (bw - lw - 28) / 2;
+        draw_circle(cv, sx + 10, by + bh / 2, 10, C_MINT);
+        mark_check(cv, sx + 10, by + bh / 2, C_DARK);
+        text(cv, F_UI, sx + 28, by + (bh - F_UI->line_h) / 2, lab, C_MINT);
+    } else action_button(cv, bx, by, bw, bh, "Y", lab, style);
+
+    int tx = x + 116, tw = bx - tx - 14;
+    text_clip(cv, F_BIG, tx, y + 12, e->name, C_TEXT, tw);
+    byline(cv, tx, y + 50, e, tw);
+    char v[40], sz[24];
+    snprintf(v, sizeof v, "v%s", e->version);
+    fmt_size(e->size, sz, sizeof sz);
+    int px = tx;
+    px += tag(cv, px, y + 80, v, C_MINT, C_MINT, 50) + 6;
+    px += tag(cv, px, y + 80, sz, C_DIM, C_WHITE, 22) + 6;
+    if (e->state == ST_UPDATE && px + 90 < bx) tag(cv, px, y + 80, "new version", C_GOLD, C_GOLD, 45);
+}
+
+static void tab_bar(App *a, Canvas *cv)
+{
     char lab[TAB_N][32];
-    int w[TAB_N];
-    for (int i = TAB_N - 1; i >= 0; i--) {
-        int u = updates_count();
-        if (i == TAB_UPDATES && u) snprintf(lab[i], 32, "Updates %d", u); else snprintf(lab[i], 32, "%s", tab_names[i]);
-        w[i] = text_w(F_UI, lab[i]) + 26;
-        x -= w[i];
+    int idx[MAX_APPS], tw[TAB_N], total = 6 + chip_w("L1") + 8 + chip_w("R1") + 6;
+    for (int i = 0; i < TAB_N; i++) {
+        int c = tab_list(i, idx);
+        if (i == TAB_ALL || c) snprintf(lab[i], 32, "%s  %d", tab_names[i], c); else snprintf(lab[i], 32, "%s", tab_names[i]);
+        tw[i] = text_w(F_UI, lab[i]) + 30;
+        total += tw[i] + 4;
+    }
+    int h = 44, y = 240, x = (SCREEN_W - total) / 2;
+    draw_shadow(cv, x, y, total, h, 22, 8, 70);
+    glass(cv, x, y, total, h, 22, 235);
+    int cx = x + 6 + chip(cv, x + 6, y + h / 2, "L1") + 6;
+    for (int i = 0; i < TAB_N; i++) {
         bool on = i == a->tab;
-        if (on) draw_round_rect(cv, x, 9, w[i], 34, 17, C_GREEN);
-        else if (i == TAB_UPDATES && u) draw_round_rect(cv, x, 9, w[i], 34, 17, C_KEY);
-        text_center(cv, F_UI, x + w[i] / 2, 13, lab[i], on ? C_DARK : (i == TAB_UPDATES && u) ? C_AMBER : C_DIM);
-        x -= 6;
+        if (on) draw_hgrad(cv, cx, y + 5, tw[i], h - 10, (h - 10) / 2, C_OR0, C_OR1);
+        uint16_t col = on ? C_DARK : (i == TAB_UPDATES && updates_count()) ? C_GOLD : C_DIM;
+        text_center(cv, F_UI, cx + tw[i] / 2, y + (h - F_UI->line_h) / 2, lab[i], col);
+        cx += tw[i] + 4;
+    }
+    chip(cv, cx + 2, y + h / 2, "R1");
+}
+
+static void grid(App *a, Canvas *cv, const int *idx, int n)
+{
+    int sel = a->sel[a->tab];
+    int row = sel / GRID_COLS, rows = (n + GRID_COLS - 1) / GRID_COLS;
+    int gap = (SCREEN_W - 2 * 22 - GRID_COLS * TILE_W) / (GRID_COLS - 1);
+    for (int k = 0; k < GRID_COLS; k++) {
+        int j = row * GRID_COLS + k;
+        if (j >= n) break;
+        const Entry *e = &g_apps[idx[j]];
+        int tx = 22 + k * (TILE_W + gap), ix = tx + (TILE_W - ICON_S) / 2, iy = GRID_Y;
+        bool on = j == sel;
+        if (on) {
+            draw_shadow(cv, ix - 6, iy - 6, ICON_S + 12, ICON_S + 12, 28, 12, 120);
+            draw_round_rect(cv, ix - 6, iy - 6, ICON_S + 12, ICON_S + 12, 28, C_WHITE);
+            draw_round_rect(cv, ix - 3, iy - 3, ICON_S + 6, ICON_S + 6, 25, C_BG);
+        }
+        if (e->icon) img_draw(cv, e->icon, ix + (ICON_S - e->icon->w) / 2, iy + (ICON_S - e->icon->h) / 2);
+        else icon_placeholder(cv, ix, iy, ICON_S, e);
+        int bx = ix + ICON_S - 4, by = iy + 4;
+        if (e->state == ST_UPDATE || e->state == ST_UNKNOWN) {
+            draw_circle(cv, bx, by, 13, C_BG); draw_circle(cv, bx, by, 11, C_GOLD); mark_down(cv, bx, by, C_DARK);
+        } else if (e->state == ST_OK) {
+            draw_circle(cv, bx, by, 13, C_BG); draw_circle(cv, bx, by, 11, C_MINT); mark_check(cv, bx, by, C_DARK);
+        }
+        char nm[80]; clip_str(F_SM, e->name, TILE_W + gap - 4, nm, sizeof nm);
+        text_center(cv, F_SM, tx + TILE_W / 2, iy + ICON_S + 10, nm, on ? C_TEXT : C_FAINT);
+    }
+    if (rows > 1) {   /* which row of icons is showing */
+        int dy = GRID_Y + ICON_S / 2 - (rows - 1) * 7;
+        for (int r = 0; r < rows; r++) {
+            if (r == row) draw_round_rect(cv, SCREEN_W - 12, dy + r * 14 - 7, 6, 14, 3, C_OR0);
+            else draw_circle(cv, SCREEN_W - 9, dy + r * 14, 2, C_LINE);
+        }
     }
 }
 
-static void draw_footer(Canvas *cv, const char *hints)
-{
-    draw_fill(cv, 0, SCREEN_H - 34, SCREEN_W, 34, C_PANEL);
-    text_center(cv, F_UI, SCREEN_W / 2, SCREEN_H - 30, hints, C_DIM);
-}
-
-#define ROW_H 86
-#define ROW_GAP 6
-#define LIST_Y 60
-#define LIST_ROWS 4
-
-static void draw_list(App *a, Canvas *cv, double t)
+static void draw_home(App *a, Canvas *cv, double t)
 {
     int idx[MAX_APPS], n = tab_list(a->tab, idx);
-    int y0 = LIST_Y;
-    if (a->net == 2) {
-        draw_round_rect(cv, 16, y0, SCREEN_W - 32, 34, 10, rgb565(70, 46, 20));
-        text_center(cv, F_UI, SCREEN_W / 2, y0 + 5, a->had_cache ? "Offline: showing the saved list. START to retry." : "No connection. Turn on Wi-Fi, then press START.", C_AMBER);
-        y0 += 42;
-    } else if (a->net == 0 && g_job.kind == JOB_REFRESH) {
-        static const char *dots[4] = { "", ".", "..", "..." };
-        char m[64]; snprintf(m, sizeof m, "Checking the store%s", dots[(int)(t * 3) % 4]);
-        text_center(cv, F_UI, SCREEN_W / 2, SCREEN_H - 34 - 28, m, C_DIM);
-    }
-    if (!n) {
-        const char *m = a->tab == TAB_UPDATES ? "Everything is up to date." : a->tab == TAB_INSTALLED ? "Nothing from the store is installed yet." : g_napps ? "" : a->net == 0 ? "Loading the store..." : "The store list is empty.";
-        text_center(cv, F_BIG, SCREEN_W / 2, 200, m, C_DIM);
-        return;
-    }
-    int rows = (SCREEN_H - 34 - 8 - y0 + ROW_GAP) / (ROW_H + ROW_GAP);
-    int *sel = &a->sel[a->tab], *scr = &a->scroll[a->tab];
+    int *sel = &a->sel[a->tab];
     if (*sel >= n) *sel = n - 1;
     if (*sel < 0) *sel = 0;
-    if (*sel < *scr) *scr = *sel;
-    if (*sel >= *scr + rows) *scr = *sel - rows + 1;
-    for (int r = 0; r < rows && *scr + r < n; r++) {
-        int i = idx[*scr + r];
-        Entry *e = &g_apps[i];
-        bool on = *scr + r == *sel;
-        int x = 16, y = y0 + r * (ROW_H + ROW_GAP), w = SCREEN_W - 32;
-        if (on) draw_round_frame(cv, x - 3, y - 3, w + 6, ROW_H + 6, 16, 3, C_SEL, C_PANEL2);
-        else draw_round_rect(cv, x, y, w, ROW_H, 14, C_PANEL);
-        if (e->icon) img_draw(cv, e->icon, x + 11 + (64 - e->icon->w) / 2, y + 11 + (64 - e->icon->h) / 2);
-        else icon_placeholder(cv, x + 11, y + 11, 64, e);
-        const char *badge; uint16_t bg, fg;
-        switch (e->state) {
-        case ST_NONE: badge = "GET"; bg = C_GREEN; fg = C_DARK; break;
-        case ST_UPDATE: case ST_UNKNOWN: badge = "UPDATE"; bg = C_AMBER; fg = C_DARK; break;
-        default: badge = "INSTALLED"; bg = C_KEY; fg = C_DIM; break;
-        }
-        pill(cv, x + w - 14, y + (ROW_H - 32) / 2, badge, bg, fg);
-        int tw = w - 90 - 14 - (text_w(F_UI, badge) + 28) - 14;
-        text_clip(cv, F_BIG, x + 88, y + 12, e->name, C_TEXT, tw);
-        text_clip(cv, F_UI, x + 88, y + 48, e->summary, C_DIM, tw);
+    const Entry *e = n ? &g_apps[idx[*sel]] : NULL;
+    draw_backdrop(cv, n ? hero_get(idx[*sel], 0, 236) : NULL, 236);
+    top_bar(a, cv, t);
+    if (a->net == 2)
+        notice(cv, 62, a->had_cache ? "Offline, showing the saved list. START to retry." : "No connection. Turn on Wi-Fi, then press START.", C_AMBER);
+    else if (a->net == 0 && g_job.kind == JOB_REFRESH) {
+        static const char *dots[4] = { "", ".", "..", "..." };
+        char m[64]; snprintf(m, sizeof m, "Checking the store%s", dots[(int)(t * 3) % 4]);
+        notice(cv, 62, m, C_FAINT);
     }
-    if (n > rows) { /* scroll bar */
-        int th = SCREEN_H - 34 - 8 - y0, bh = th * rows / n, by = y0 + (th - bh) * *scr / (n - rows);
-        draw_round_rect(cv, SCREEN_W - 9, by, 5, bh, 2, C_KEY);
-    }
+    const char *empty = a->tab == TAB_UPDATES ? "Everything is up to date." : a->tab == TAB_INSTALLED ? "Nothing from the store yet." :
+                        a->net == 0 ? "Loading the store..." : "The store list is empty.";
+    app_card(cv, e, empty);
+    tab_bar(a, cv);
+    if (n) grid(a, cv, idx, n);
+    static const char *const h[] = { "A", "Open", "Y", "Get", "START", "Refresh", "SELECT", "Help" };
+    hint_bar(cv, h, 4);
 }
 
-#define DESC_X 22
-#define DESC_Y 200
-#define DESC_BOTTOM (SCREEN_H - 34 - 6)
+/* ---------------------------------------------------------------- app page */
+#define DESC_X 32
+#define DESC_Y 344
+#define DESC_W (SCREEN_W - 64 - 10)
+#define DESC_VIS 3
 
 static int detail_lines(const Entry *e, int maxw)
 {
@@ -606,171 +889,206 @@ static int detail_lines(const Entry *e, int maxw)
         char c[320]; snprintf(c, sizeof c, "New in %s: %s", e->version, e->changes);
         n = wrap(F_UI, c, maxw, n);
     }
-    char info[200];
     if (n < MAX_LINES - 2) {
+        char info[200];
         g_lines[n++][0] = 0;
-        snprintf(info, sizeof info, "Installs to App/%s%s%s", e->folder, e->author[0] ? "   By " : "", e->author);
+        snprintf(info, sizeof info, "Installs to App/%s", e->folder);
         n = wrap(F_UI, info, maxw, n);
     }
     return n;
 }
 
-static void draw_detail(App *a, Canvas *cv)
+static void draw_detail(App *a, Canvas *cv, double t)
 {
     Entry *e = &g_apps[a->cur];
-    int x = 22, y = 66;
-    if (e->icon_big) img_draw(cv, e->icon_big, x + (96 - e->icon_big->w) / 2, y + (96 - e->icon_big->h) / 2);
-    else icon_placeholder(cv, x, y, 96, e);
-    int tx = x + 114;
-    text_clip(cv, F_BIG, tx, y - 2, e->name, C_TEXT, SCREEN_W - tx - 20);
-    char sz[24], meta[160];
-    fmt_size(e->size, sz, sizeof sz);
-    snprintf(meta, sizeof meta, "v%s%s%s   %s", e->version, e->category[0] ? "   " : "", e->category, sz);
-    text_clip(cv, F_UI, tx, y + 32, meta, C_DIM, SCREEN_W - tx - 20);
+    if (a->shot >= e->nshots) a->shot = 0;
+    draw_backdrop(cv, hero_get(a->cur, a->shot, 330), 330);
+    top_bar(a, cv, t);
 
+    /* screenshot */
+    int sx = 16, sy = 60;
+    draw_shadow(cv, sx, sy, SHOT_W, SHOT_H, 16, 16, 140);
+    Img *s = shot_get(a->cur, a->shot);
+    if (s) {
+        if (s->w < SHOT_W || s->h < SHOT_H) draw_round_rect(cv, sx, sy, SHOT_W, SHOT_H, 16, C_DARK);
+        img_draw(cv, s, sx + (SHOT_W - s->w) / 2, sy + (SHOT_H - s->h) / 2);
+    } else {
+        glass(cv, sx, sy, SHOT_W, SHOT_H, 16, 230);
+        if (e->icon) img_draw(cv, e->icon, sx + (SHOT_W - ICON_S) / 2, sy + (SHOT_H - ICON_S) / 2);
+        else text_center(cv, F_UI, sx + SHOT_W / 2, sy + SHOT_H / 2 - 14, e->nshots ? "Loading pictures..." : "No pictures yet", C_DIM);
+    }
+    if (e->nshots > 1) {
+        int dw = 0;
+        for (int i = 0; i < e->nshots; i++) dw += (i == a->shot ? 22 : 8) + 6;
+        int dx = sx + (SHOT_W - dw + 6) / 2, dy = sy + SHOT_H + 12;
+        for (int i = 0; i < e->nshots; i++) {
+            if (i == a->shot) { draw_hgrad(cv, dx, dy, 22, 8, 4, C_OR0, C_OR1); dx += 28; }
+            else { draw_round_rect(cv, dx, dy, 8, 8, 4, C_LINE); dx += 14; }
+        }
+    }
+
+    /* info column */
+    int rx = 368, rw = SCREEN_W - 16 - rx;
+    draw_shadow(cv, rx, 60, 80, 80, 20, 8, 100);
+    if (e->icon_mid) img_draw(cv, e->icon_mid, rx, 60); else icon_placeholder(cv, rx, 60, 80, e);
+    char v[40], sz[24];
+    snprintf(v, sizeof v, "v%s", e->version);
+    fmt_size(e->size, sz, sizeof sz);
+    tag(cv, rx + 96, 66, v, C_MINT, C_MINT, 50);
+    tag(cv, rx + 96, 100, sz, C_DIM, C_WHITE, 22);
+    text_clip(cv, F_BIG, rx, 150, e->name, C_TEXT, rw);
+    byline(cv, rx, 188, e, rw);
     char st[96]; uint16_t sc;
     switch (e->state) {
-    case ST_NONE: snprintf(st, sizeof st, "Not installed"); sc = C_DIM; break;
-    case ST_UPDATE: snprintf(st, sizeof st, "Update ready: v%s -> v%s", e->inst_ver, e->version); sc = C_AMBER; break;
-    case ST_UNKNOWN: snprintf(st, sizeof st, "On your SD card (older copy)"); sc = C_AMBER; break;
-    default: snprintf(st, sizeof st, "Installed, up to date"); sc = C_GREEN; break;
+    case ST_NONE: snprintf(st, sizeof st, "Not installed"); sc = C_FAINT; break;
+    case ST_UPDATE: snprintf(st, sizeof st, "Update: v%s to v%s", e->inst_ver, e->version); sc = C_GOLD; break;
+    case ST_UNKNOWN: snprintf(st, sizeof st, "Older copy on your SD card"); sc = C_GOLD; break;
+    default: snprintf(st, sizeof st, "Installed, up to date"); sc = C_MINT; break;
     }
-    text_clip(cv, F_UI, tx, y + 58, st, sc, SCREEN_W - tx - 20);
-
-    /* action buttons */
-    int bx = tx, by = y + 86;
-    char lab[40]; snprintf(lab, sizeof lab, "A  %s", action_word(e));
-    int bw = text_w(F_UI, lab) + 36;
-    draw_round_rect(cv, bx, by, bw, 36, 18, e->state == ST_OK ? C_KEY : C_GREEN);
-    text_center(cv, F_UI, bx + bw / 2, by + 6, lab, e->state == ST_OK ? C_TEXT : C_DARK);
+    draw_circle(cv, rx + 5, 224, 4, sc);
+    text_clip(cv, F_SM, rx + 16, 212, st, sc == C_FAINT ? C_DIM : sc, rw - 16);
+    const char *lab = e->state == ST_NONE ? "INSTALL" : e->state == ST_OK ? "REINSTALL" : "UPDATE";
+    action_button(cv, rx, 246, rw, 46, "A", lab, e->state == ST_NONE ? 0 : e->state == ST_OK ? 2 : 1);
     if (e->state != ST_NONE && !e->self) {
-        int rx = bx + bw + 12, rw = text_w(F_UI, "X  Remove") + 36;
-        draw_round_frame(cv, rx, by, rw, 36, 18, 2, C_RED, C_BG);
-        text_center(cv, F_UI, rx + rw / 2, by + 6, "X  Remove", C_RED);
+        glass(cv, rx, 300, rw, 34, 17, 235);
+        int lw = chip_w("X") + 8 + text_w(F_UI, "Remove"), bx = rx + (rw - lw) / 2;
+        bx += chip(cv, bx, 317, "X") + 8;
+        text(cv, F_UI, bx, 303, "Remove", C_RED);
     }
 
-    /* description (left) and screenshot (right) */
-    bool shot = e->shot != NULL;
-    int dw = shot ? SCREEN_W - DESC_X - 272 - 36 : SCREEN_W - DESC_X * 2;
-    int n = detail_lines(e, dw);
-    int vis = (DESC_BOTTOM - DESC_Y) / F_UI->line_h;
-    if (a->dscroll > n - vis) a->dscroll = n - vis;
+    /* description */
+    int cy = 340 - 4;
+    glass(cv, 16, cy, SCREEN_W - 32, 96, 18, 235);
+    int n = detail_lines(e, DESC_W);
+    if (a->dscroll > n - DESC_VIS) a->dscroll = n - DESC_VIS;
     if (a->dscroll < 0) a->dscroll = 0;
-    for (int i = 0; i < vis && a->dscroll + i < n; i++) {
+    for (int i = 0; i < DESC_VIS && a->dscroll + i < n; i++) {
         const char *l = g_lines[a->dscroll + i];
         uint16_t col = !strncmp(l, "New in ", 7) || !strncmp(l, "Installs to", 11) ? C_DIM : C_TEXT;
         text(cv, F_UI, DESC_X, DESC_Y + i * F_UI->line_h, l, col);
     }
-    if (n > vis) {
-        int th = DESC_BOTTOM - DESC_Y, bh = th * vis / n, bby = DESC_Y + (th - bh) * a->dscroll / (n - vis);
-        draw_round_rect(cv, DESC_X + dw + 6, bby, 5, bh, 2, C_KEY);
+    if (n > DESC_VIS) {
+        int th = 96 - 20, bh = th * DESC_VIS / n, bby = cy + 10 + (th - bh) * a->dscroll / (n - DESC_VIS);
+        draw_round_rect(cv, SCREEN_W - 30, bby, 4, bh, 2, C_OR0);
     }
-    if (shot) {
-        int sx = SCREEN_W - 22 - 272, sy = DESC_Y + 4;
-        draw_round_rect(cv, sx - 4, sy - 4, 280, 212, 8, C_PANEL);
-        img_draw(cv, e->shot, sx + (272 - e->shot->w) / 2, sy + (204 - e->shot->h) / 2);
-    }
+
+    static const char *const h1[] = { "A", "Install", "B", "Back", "UP/DOWN", "Read", "< >", "Pictures" };
+    static const char *const h2[] = { "A", "Update", "X", "Remove", "B", "Back", "< >", "Pictures" };
+    if (e->state == ST_NONE || e->self) { const char *h[8]; memcpy(h, h1, sizeof h); h[1] = e->state == ST_NONE ? "Install" : action_word(e); hint_bar(cv, h, e->nshots > 1 ? 4 : 3); }
+    else { const char *h[8]; memcpy(h, h2, sizeof h); h[1] = action_word(e); hint_bar(cv, h, e->nshots > 1 ? 4 : 3); }
 }
 
-static void draw_modal_box(Canvas *cv, int h, int *x, int *y, int *w)
+/* ---------------------------------------------------------------- dialogs */
+static void modal_card(Canvas *cv, int h, int *x, int *y, int *w)
 {
-    draw_blend_rect(cv, 0, 0, SCREEN_W, SCREEN_H, C_DARK, 170);
-    *w = 520; *x = (SCREEN_W - *w) / 2; *y = (SCREEN_H - h) / 2;
-    draw_round_frame(cv, *x, *y, *w, h, 20, 2, C_KEY, C_PANEL);
+    draw_blend_rect(cv, 0, 0, SCREEN_W, SCREEN_H, 0, 150);
+    *w = 540; *x = (SCREEN_W - *w) / 2; *y = (SCREEN_H - h) / 2 - 10;
+    draw_shadow(cv, *x, *y, *w, h, 26, 18, 160);
+    draw_round_rect(cv, *x, *y, *w, h, 26, C_SURF);
 }
 
 static void draw_progress(App *a, Canvas *cv, double t)
 {
-    int x, y, w, h = 190;
-    draw_modal_box(cv, h, &x, &y, &w);
+    (void)a;
+    int x, y, w, h = 196;
+    modal_card(cv, h, &x, &y, &w);
     Entry *e = g_job.entry >= 0 ? &g_apps[g_job.entry] : NULL;
-    char title[96], st[120];
+    if (e && e->icon_mid) img_draw(cv, e->icon_mid, x + 24, y + 24); else icon_placeholder(cv, x + 24, y + 24, 80, e);
+    char title[96], st[120], pct[16] = "";
     if (g_job.kind == JOB_REMOVE) snprintf(title, sizeof title, "Removing %s", e ? e->name : "");
     else snprintf(title, sizeof title, "%s %s", e && e->state != ST_NONE ? "Updating" : "Installing", e ? e->name : "");
-    text_clip(cv, F_BIG, x + 24, y + 20, title, C_TEXT, w - 48);
+    text_clip(cv, F_BIG, x + 124, y + 30, title, C_TEXT, w - 148);
     job_status_text(st, sizeof st);
     if (!st[0]) snprintf(st, sizeof st, "Starting...");
-    int bx = x + 24, bw = w - 48, by = y + 76;
-    draw_round_rect(cv, bx, by, bw, 22, 11, C_KEY);
     double frac = -1;
     if (g_job.kind == JOB_INSTALL && e && e->size > 0 && !strncmp(st, "Downloading", 11)) {
         long got = file_size(DL_FILE);
         frac = got > 0 ? (double)got / e->size : 0;
         if (frac > 1) frac = 1;
         char sz1[24], sz2[24]; fmt_size(got > 0 ? got : 0, sz1, sizeof sz1); fmt_size(e->size, sz2, sizeof sz2);
-        char m[140]; snprintf(m, sizeof m, "Downloading  %s of %s", got > 0 ? sz1 : "0 KB", sz2); snprintf(st, sizeof st, "%s", m);
+        snprintf(st, sizeof st, "Downloading  %s of %s", got > 0 ? sz1 : "0 KB", sz2);
+        snprintf(pct, sizeof pct, "%d%%", (int)(frac * 100));
     } else if (!strncmp(st, "Checking", 8)) frac = 0.92;
     else if (!strncmp(st, "Unpacking", 9)) frac = 0.95;
     else if (!strncmp(st, "Copying", 7)) frac = 0.98;
+    text_clip(cv, F_SM, x + 124, y + 70, st, C_DIM, w - 148 - 50);
+    if (pct[0]) text_right(cv, F_SM, x + w - 24, y + 70, pct, C_OR0);
+    int bx = x + 24, bw = w - 48, by = y + 126;
+    draw_round_rect(cv, bx, by, bw, 12, 6, C_KEY);
     if (frac >= 0) {
         int fw = (int)(bw * frac);
-        if (fw > 22) draw_round_rect(cv, bx, by, fw, 22, 11, C_GREEN);
-    } else { /* unknown length: a sliding block */
+        if (fw >= 12) draw_hgrad(cv, bx, by, fw, 12, 6, C_OR0, C_OR1);
+    } else {   /* unknown length: a sliding block */
         int pos = (int)((t * 0.7 - (long)(t * 0.7)) * (bw + 120)) - 120;
         int s = pos < 0 ? 0 : pos, e2 = pos + 120 > bw ? bw : pos + 120;
-        if (e2 - s > 22) draw_round_rect(cv, bx + s, by, e2 - s, 22, 11, C_GREEN);
+        if (e2 - s >= 12) draw_hgrad(cv, bx + s, by, e2 - s, 12, 6, C_OR0, C_OR1);
     }
-    text_clip(cv, F_UI, x + 24, y + 112, st, C_DIM, w - 48);
     bool can_cancel = g_job.kind == JOB_INSTALL && !strncmp(st, "Downloading", 11);
-    text_center(cv, F_UI, SCREEN_W / 2, y + h - 38, can_cancel ? "B  cancel" : "Please don't turn off the device", C_DIM);
+    if (can_cancel) {
+        int lw = chip_w("B") + 8 + text_w(F_SM, "Cancel"), cx = x + (w - lw) / 2;
+        cx += chip(cv, cx, y + h - 26, "B") + 8;
+        text(cv, F_SM, cx, y + h - 38, "Cancel", C_DIM);
+    } else text_center(cv, F_SM, x + w / 2, y + h - 38, "Please don't turn off the device", C_FAINT);
 }
 
 static void draw_result(App *a, Canvas *cv)
 {
-    int x, y, w, h = 200;
-    draw_modal_box(cv, h, &x, &y, &w);
-    text_center(cv, F_BIG, SCREEN_W / 2, y + 22, a->result_title, a->result_ok ? C_GREEN : C_RED);
+    int x, y, w, h = 220;
+    modal_card(cv, h, &x, &y, &w);
+    Entry *e = &g_apps[g_job.entry >= 0 ? g_job.entry : a->cur];
+    int cx = x + w / 2;
+    draw_circle(cv, cx, y + 40, 22, a->result_ok ? C_MINT : C_RED);
+    if (a->result_ok) { stroke(cv, cx - 9, y + 40, cx - 3, y + 47, 2, C_DARK); stroke(cv, cx - 3, y + 47, cx + 10, y + 33, 2, C_DARK); }
+    else { stroke(cv, cx - 7, y + 33, cx + 7, y + 47, 2, C_DARK); stroke(cv, cx + 7, y + 33, cx - 7, y + 47, 2, C_DARK); }
+    (void)e;
+    text_center(cv, F_BIG, cx, y + 70, a->result_title, C_TEXT);
     int n = wrap(F_UI, a->result_text, w - 60, 0);
-    for (int i = 0; i < n && i < 3; i++) text_center(cv, F_UI, SCREEN_W / 2, y + 70 + i * F_UI->line_h, g_lines[i], C_TEXT);
-    text_center(cv, F_UI, SCREEN_W / 2, y + h - 40, a->result_restart ? "A  restart Garlic Store" : "A  OK", C_DIM);
+    for (int i = 0; i < n && i < 2; i++) text_center(cv, F_UI, cx, y + 108 + i * F_UI->line_h, g_lines[i], C_DIM);
+    const char *lab = a->result_restart ? "Restart" : "OK";
+    int bw = text_w(F_UI, lab) + 36 + 60;
+    action_button(cv, cx - bw / 2, y + h - 56, bw, 42, "A", lab, a->result_ok ? 0 : 2);
 }
 
 static void draw_confirm(App *a, Canvas *cv)
 {
-    int x, y, w, h = 200;
-    draw_modal_box(cv, h, &x, &y, &w);
-    char t[96]; snprintf(t, sizeof t, "Remove %s?", g_apps[a->cur].name);
-    text_center(cv, F_BIG, SCREEN_W / 2, y + 22, t, C_TEXT);
-    char m[160]; snprintf(m, sizeof m, "This deletes App/%s, including its settings and saved data.", g_apps[a->cur].folder);
-    int n = wrap(F_UI, m, w - 60, 0);
-    for (int i = 0; i < n && i < 3; i++) text_center(cv, F_UI, SCREEN_W / 2, y + 68 + i * F_UI->line_h, g_lines[i], C_DIM);
-    int bw = 150, gap = 20, bx = SCREEN_W / 2 - bw - gap / 2, by = y + h - 56;
-    draw_round_rect(cv, bx, by, bw, 38, 19, C_RED); text_center(cv, F_UI, bx + bw / 2, by + 7, "A  Remove", C_DARK);
-    draw_round_rect(cv, bx + bw + gap, by, bw, 38, 19, C_KEY); text_center(cv, F_UI, bx + bw + gap + bw / 2, by + 7, "B  Keep", C_TEXT);
+    int x, y, w, h = 220;
+    modal_card(cv, h, &x, &y, &w);
+    Entry *e = &g_apps[a->cur];
+    if (e->icon_mid) img_draw(cv, e->icon_mid, x + 24, y + 24); else icon_placeholder(cv, x + 24, y + 24, 80, e);
+    char t[96]; snprintf(t, sizeof t, "Remove %s?", e->name);
+    text_clip(cv, F_BIG, x + 124, y + 26, t, C_TEXT, w - 148);
+    char m[160]; snprintf(m, sizeof m, "This deletes App/%s, with its settings and saved data.", e->folder);
+    int n = wrap(F_SM, m, w - 148, 0);
+    for (int i = 0; i < n && i < 3; i++) text(cv, F_SM, x + 124, y + 66 + i * F_SM->line_h, g_lines[i], C_DIM);
+    int bw = 200, gap = 16, bx = x + w / 2 - bw - gap / 2, by = y + h - 62;
+    action_button(cv, bx, by, bw, 44, "A", "Remove", 3);
+    action_button(cv, bx + bw + gap, by, bw, 44, "B", "Keep", 2);
 }
 
 static void draw_help(Canvas *cv)
 {
-    int x, y, w, h = 340;
-    draw_modal_box(cv, h, &x, &y, &w);
-    text_center(cv, F_BIG, SCREEN_W / 2, y + 18, "Garlic Store " APP_VERSION, C_TEXT);
+    int x, y, w, h = 370;
+    modal_card(cv, h, &x, &y, &w);
+    if (g_self_icon) img_draw(cv, g_self_icon, x + 28, y + 24);
+    text(cv, F_BIG, x + 64, y + 18, "Garlic Store", C_TEXT);
+    text_right(cv, F_SM, x + w - 28, y + 26, "v" APP_VERSION, C_FAINT);
     static const char *lines[][2] = {
-        { "D-pad", "choose an app" }, { "A", "open, then install or update" }, { "Y", "install or update from the list" },
-        { "X", "remove (on the app's page)" }, { "L1 / R1", "All, Installed, Updates" }, { "START", "check the store again" },
+        { "D-PAD", "choose an app" }, { "A", "open the app's page" }, { "Y", "get or update from the grid" },
+        { "X", "remove (on the app's page)" }, { "L1/R1", "All, Installed, Updates" }, { "START", "check the store again" },
         { "MENU", "quit" },
     };
     for (unsigned i = 0; i < sizeof lines / sizeof lines[0]; i++) {
-        text(cv, F_UI, x + 40, y + 62 + i * 30, lines[i][0], C_AMBER);
-        text(cv, F_UI, x + 150, y + 62 + i * 30, lines[i][1], C_TEXT);
+        int ly = y + 76 + i * 34;
+        chip(cv, x + 40, ly + 13, lines[i][0]);
+        text(cv, F_UI, x + 150, ly, lines[i][1], C_TEXT);
     }
-    text_center(cv, F_UI, SCREEN_W / 2, y + h - 40, "Apps install to the Apps menu. Needs Wi-Fi.", C_DIM);
+    text_center(cv, F_SM, x + w / 2, y + h - 36, "Apps install to the Apps menu. Needs Wi-Fi.", C_FAINT);
 }
 
 static void render(App *a, Canvas *cv, double t)
 {
-    draw_fill(cv, 0, 0, SCREEN_W, SCREEN_H, C_BG);
-    draw_header(a, cv);
-    if (a->view == V_DETAIL) {
-        Entry *e = &g_apps[a->cur];
-        char h[120];
-        if (e->state == ST_NONE || e->self) snprintf(h, sizeof h, "A %s   B back   SELECT help", action_word(e));
-        else snprintf(h, sizeof h, "A %s   X remove   B back", action_word(e));
-        draw_detail(a, cv);
-        draw_footer(cv, h);
-    } else {
-        draw_list(a, cv, t);
-        draw_footer(cv, "A open   Y get/update   L1 R1 lists   START refresh");
-    }
+    if (a->view == V_DETAIL) draw_detail(a, cv, t);
+    else draw_home(a, cv, t);
     switch (a->modal) {
     case M_PROGRESS: draw_progress(a, cv, t); break;
     case M_RESULT: draw_result(a, cv); break;
@@ -778,9 +1096,10 @@ static void render(App *a, Canvas *cv, double t)
     case M_HELP: draw_help(cv); break;
     }
     if (t < a->toast_until) {
-        int w = text_w(F_UI, a->toast) + 40, x = (SCREEN_W - w) / 2, y = SCREEN_H - 90;
-        draw_round_rect(cv, x, y, w, 40, 20, C_SEL);
-        text_center(cv, F_UI, SCREEN_W / 2, y + 8, a->toast, C_DARK);
+        int w = text_w(F_UI, a->toast) + 44, x = (SCREEN_W - w) / 2, y = 386;
+        draw_shadow(cv, x, y, w, 42, 21, 10, 120);
+        draw_hgrad(cv, x, y, w, 42, 21, C_OR0, C_OR1);
+        text_center(cv, F_UI, SCREEN_W / 2, y + 7, a->toast, C_DARK);
     }
 }
 
@@ -791,10 +1110,11 @@ static void after_job(App *a)
     g_job_done = 0;
     a->dirty = true;
     if (kind == JOB_REFRESH) {
-        if (rc == 0 && store_load(STORE_CACHE)) { a->net = 1; start_assets(); }
+        if (rc == 0 && store_load(STORE_CACHE)) { a->net = 1; caches_reset(); start_assets(); }
         else { a->net = 2; if (g_napps) toast(a, "Couldn't reach the store. Showing the saved list."); }
     } else if (kind == JOB_ASSETS) {
         load_images();
+        caches_reset();
     } else if (kind == JOB_INSTALL || kind == JOB_REMOVE) {
         int i = g_job.entry >= 0 ? g_job.entry : a->cur;
         Entry *e = &g_apps[i];
@@ -859,6 +1179,8 @@ static void handle_input(App *a, Input *in)
         if (in->pressed[B_B]) { a->view = V_LIST; return; }
         if (rep(in, B_DOWN)) a->dscroll++;
         if (rep(in, B_UP)) a->dscroll--;
+        if (e->nshots > 1 && rep(in, B_RIGHT)) a->shot = (a->shot + 1) % e->nshots;
+        if (e->nshots > 1 && rep(in, B_LEFT)) a->shot = (a->shot + e->nshots - 1) % e->nshots;
         if (in->pressed[B_A]) begin_install(a, a->cur);
         if (in->pressed[B_X] && e->state != ST_NONE && !e->self) a->modal = M_CONFIRM_REMOVE;
         return;
@@ -868,12 +1190,12 @@ static void handle_input(App *a, Input *in)
     int idx[MAX_APPS], n = tab_list(a->tab, idx);
     if (!n) return;
     int *sel = &a->sel[a->tab];
-    if (rep(in, B_DOWN)) *sel = (*sel + 1) % n;
-    if (rep(in, B_UP)) *sel = (*sel + n - 1) % n;
-    if (rep(in, B_RIGHT) || rep(in, B_R2)) { *sel += LIST_ROWS; if (*sel >= n) *sel = n - 1; }
-    if (rep(in, B_LEFT) || rep(in, B_L2)) { *sel -= LIST_ROWS; if (*sel < 0) *sel = 0; }
+    if (rep(in, B_RIGHT)) *sel = *sel + 1 < n ? *sel + 1 : 0;
+    if (rep(in, B_LEFT)) *sel = *sel > 0 ? *sel - 1 : n - 1;
+    if (rep(in, B_DOWN) || rep(in, B_R2)) { if (*sel + GRID_COLS < n) *sel += GRID_COLS; else if (*sel / GRID_COLS < (n - 1) / GRID_COLS) *sel = n - 1; }
+    if (rep(in, B_UP) || rep(in, B_L2)) { if (*sel >= GRID_COLS) *sel -= GRID_COLS; }
     if (*sel >= n) *sel = n - 1;
-    if (in->pressed[B_A]) { a->cur = idx[*sel]; a->view = V_DETAIL; a->dscroll = 0; }
+    if (in->pressed[B_A]) { a->cur = idx[*sel]; a->view = V_DETAIL; a->dscroll = 0; a->shot = 0; }
     if (in->pressed[B_Y]) {
         a->cur = idx[*sel];
         if (g_apps[a->cur].state == ST_OK) toast(a, "%s is up to date", g_apps[a->cur].name);
@@ -931,13 +1253,13 @@ int main(int argc, char **argv)
     mkdir(CACHE_DIR, 0755);
     mkdir(CACHE_DIR "/img", 0755);
 
-    C_BG = rgb565(14, 17, 23); C_PANEL = rgb565(28, 33, 43); C_PANEL2 = rgb565(36, 43, 56);
-    C_KEY = rgb565(46, 54, 68);
-    C_TEXT = rgb565(242, 244, 247); C_DIM = rgb565(150, 158, 172);
-    C_GREEN = rgb565(88, 214, 128);
-    C_AMBER = rgb565(255, 192, 78); C_RED = rgb565(255, 112, 112); C_DARK = rgb565(10, 12, 16); C_SEL = rgb565(255, 214, 64);
-    C_BLUE = rgb565(96, 170, 255);
-    (void)C_BLUE;
+    /* dark palette: graphite surfaces, warm orange accent */
+    C_BG = rgb565(27, 28, 31); C_SURF = rgb565(38, 40, 44); C_SURF2 = rgb565(47, 50, 54);
+    C_KEY = rgb565(58, 61, 66); C_LINE = rgb565(74, 78, 84); C_DOT = rgb565(40, 42, 46);
+    C_TEXT = rgb565(238, 241, 242); C_DIM = rgb565(169, 181, 185); C_FAINT = rgb565(111, 123, 128); C_WHITE = rgb565(255, 255, 255);
+    C_OR0 = rgb565(255, 150, 40); C_OR1 = rgb565(255, 90, 44);
+    C_MINT = rgb565(108, 195, 165); C_GOLD = rgb565(255, 210, 31); C_LAV = rgb565(157, 146, 240);
+    C_AMBER = rgb565(255, 192, 78); C_RED = rgb565(255, 112, 112); C_RED2 = rgb565(226, 70, 70); C_DARK = rgb565(18, 19, 21);
 
     char *u = read_all(URL_FILE);
     if (u) { trim(u); snprintf(g_url, sizeof g_url, "%s", u); free(u); }
@@ -969,6 +1291,7 @@ int main(int argc, char **argv)
     if (getenv("PC_SCRIPT")) script_load(getenv("PC_SCRIPT"));
     bool scripted = g_nscript > 0;
 
+    g_self_icon = img_load("icon.png", 26, 26); img_round(g_self_icon, 7);
     static App app; App *a = &app;
     a->had_cache = store_load(STORE_CACHE);
     a->net = 0;
@@ -1013,7 +1336,11 @@ int main(int argc, char **argv)
             } else running = false;
         }
 
-        if (t - last_off_check > 0.5) { last_off_check = t; if (exists("/tmp/.offOrder")) g_quit = 1; }
+        if (t - last_off_check > 0.5) {
+            last_off_check = t;
+            if (exists("/tmp/.offOrder")) g_quit = 1;
+            if (status_poll(t)) a->dirty = true;    /* the clock, Wi-Fi or battery changed */
+        }
 
         job_poll();
         if (g_job_done) after_job(a);

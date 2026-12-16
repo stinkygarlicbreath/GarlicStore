@@ -80,3 +80,80 @@ void img_draw(Canvas *c, const Img *im, int x, int y)
         }
     }
 }
+
+/* Scale an image to cover tw x th exactly (cropping the overflow). With soft > 1 the picture is first
+ * shrunk by that factor and smoothly enlarged again, which gives a cheap, even blur. dim (0..256)
+ * darkens it towards black for use behind text. */
+Img *img_load_cover(const char *path, int tw, int th, int soft, int dim)
+{
+    int w, h, n;
+    unsigned char *rgba = stbi_load(path, &w, &h, &n, 4);
+    if (!rgba) return NULL;
+    if (soft < 1) soft = 1;
+    int sw = tw / soft, sh = th / soft;
+    if (sw < 2) sw = 2;
+    if (sh < 2) sh = 2;
+    /* source window with the target's shape */
+    double ta = (double)tw / th, sa = (double)w / h;
+    double cw = sa > ta ? h * ta : w, ch = sa > ta ? h : w / ta;
+    double ox = (w - cw) / 2, oy = (h - ch) / 2;
+    unsigned char *small = malloc(sw * sh * 3);
+    if (!small) { stbi_image_free(rgba); return NULL; }
+    for (int y = 0; y < sh; y++) {
+        int y0 = (int)(oy + ch * y / sh), y1 = (int)(oy + ch * (y + 1) / sh);
+        if (y1 <= y0) y1 = y0 + 1;
+        for (int x = 0; x < sw; x++) {
+            int x0 = (int)(ox + cw * x / sw), x1 = (int)(ox + cw * (x + 1) / sw);
+            if (x1 <= x0) x1 = x0 + 1;
+            unsigned r = 0, g = 0, b = 0, cnt = 0;
+            for (int yy = y0; yy < y1 && yy < h; yy++)
+                for (int xx = x0; xx < x1 && xx < w; xx++) {
+                    const unsigned char *p = rgba + (yy * w + xx) * 4;
+                    r += p[0]; g += p[1]; b += p[2]; cnt++;
+                }
+            if (!cnt) cnt = 1;
+            small[(y * sw + x) * 3] = r / cnt; small[(y * sw + x) * 3 + 1] = g / cnt; small[(y * sw + x) * 3 + 2] = b / cnt;
+        }
+    }
+    stbi_image_free(rgba);
+    Img *im = malloc(sizeof *im);
+    if (!im) { free(small); return NULL; }
+    im->w = tw; im->h = th;
+    im->px = malloc(tw * th * 2);
+    im->a = malloc(tw * th);
+    if (!im->px || !im->a) { free(small); img_free(im); return NULL; }
+    memset(im->a, 255, tw * th);
+    for (int y = 0; y < th; y++) {
+        double fy = (y + 0.5) * sh / th - 0.5; if (fy < 0) fy = 0;
+        int y0 = (int)fy, y1 = y0 + 1 < sh ? y0 + 1 : y0; double ty = fy - y0;
+        for (int x = 0; x < tw; x++) {
+            double fx = (x + 0.5) * sw / tw - 0.5; if (fx < 0) fx = 0;
+            int x0 = (int)fx, x1 = x0 + 1 < sw ? x0 + 1 : x0; double tx = fx - x0;
+            int c[3];
+            for (int k = 0; k < 3; k++) {
+                double a = small[(y0 * sw + x0) * 3 + k] * (1 - tx) + small[(y0 * sw + x1) * 3 + k] * tx;
+                double b = small[(y1 * sw + x0) * 3 + k] * (1 - tx) + small[(y1 * sw + x1) * 3 + k] * tx;
+                c[k] = (int)((a * (1 - ty) + b * ty) * (256 - dim) / 256);
+            }
+            im->px[y * tw + x] = (uint16_t)(((c[0] & 0xf8) << 8) | ((c[1] & 0xfc) << 3) | (c[2] >> 3));
+        }
+    }
+    free(small);
+    return im;
+}
+
+/* Make the corners of an image transparent (anti-aliased), for rounded screenshots and icons. */
+void img_round(Img *im, int r)
+{
+    if (!im) return;
+    for (int y = 0; y < im->h; y++)
+        for (int x = 0; x < im->w; x++) {
+            int dx = x < r ? r - x : (x >= im->w - r ? x - (im->w - r - 1) : 0);
+            int dy = y < r ? r - y : (y >= im->h - r ? y - (im->h - r - 1) : 0);
+            if (!dx || !dy) continue;
+            float d = __builtin_sqrtf((dx - 0.5f) * (dx - 0.5f) + (dy - 0.5f) * (dy - 0.5f)) - r;
+            int a = d >= 0.5f ? 0 : d <= -0.5f ? 255 : (int)((0.5f - d) * 255);
+            unsigned char *p = &im->a[y * im->w + x];
+            *p = (unsigned char)(*p * a / 255);
+        }
+}

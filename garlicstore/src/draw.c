@@ -1,15 +1,17 @@
 /* RGB565 software drawing for Pocket Change. Everything is clipped to the canvas. */
 #include "app.h"
-#include "font_data.h"
+#include "font_sm.h"
+#include "font_ui.h"
 #include "font_big.h"
 #include "font_huge.h"
 
-static const Font fonts[3] = {
-    { font_glyphs, font_alpha, FONT_LINE_H, FONT_ASCENT },
+static const Font fonts[4] = {
+    { sm_font_glyphs, sm_font_alpha, SM_FONT_LINE_H, SM_FONT_ASCENT },
+    { ui_font_glyphs, ui_font_alpha, UI_FONT_LINE_H, UI_FONT_ASCENT },
     { big_font_glyphs, big_font_alpha, BIG_FONT_LINE_H, BIG_FONT_ASCENT },
     { huge_font_glyphs, huge_font_alpha, HUGE_FONT_LINE_H, HUGE_FONT_ASCENT },
 };
-const Font *F_UI = &fonts[0], *F_BIG = &fonts[1], *F_HUGE = &fonts[2];
+const Font *F_SM = &fonts[0], *F_UI = &fonts[1], *F_BIG = &fonts[2], *F_HUGE = &fonts[3];
 
 static inline uint16_t blend565(uint16_t d, uint16_t s, int a /*0..256*/)
 {
@@ -134,4 +136,74 @@ void text_right_clip(Canvas *c, const Font *f, int xr, int y, const char *s, uin
     while (*s && text_w(f, s) + ell > maxw) s++;
     int x = text(c, f, xr - text_w(f, s) - ell, y, "...", col);
     text(c, f, x, y, s, col);
+}
+
+/* Rounded rectangle blended over what is already drawn (glass panels, soft fills). */
+void draw_round_blend(Canvas *c, int x, int y, int w, int h, int r, uint16_t col, int alpha)
+{
+    if (r * 2 > h) r = h / 2;
+    if (r * 2 > w) r = w / 2;
+    for (int j = 0; j < h; j++) {
+        int py = y + j;
+        if (py < 0 || py >= c->h) continue;
+        int inset = 0, edge_a = 256;
+        int dy = j < r ? r - j : (j >= h - r ? j - (h - r - 1) : 0);
+        if (dy) {
+            float fy = dy - 0.5f, rr = (float)r, fx = rr * rr - fy * fy;
+            float ix = fx > 0 ? rr - __builtin_sqrtf(fx) : rr;
+            inset = (int)ix; edge_a = (int)((1.0f - (ix - inset)) * 256);
+        }
+        uint16_t *row = c->px + py * c->w;
+        int x0 = x + inset, x1 = x + w - inset;
+        for (int px = x0; px < x1; px++) {
+            if (px < 0 || px >= c->w) continue;
+            int a = (dy && (px == x0 || px == x1 - 1)) ? alpha * edge_a >> 8 : alpha;
+            row[px] = blend565(row[px], col, a);
+        }
+    }
+}
+
+/* Anti-aliased filled circle. */
+void draw_circle(Canvas *c, int cx, int cy, int r, uint16_t col)
+{
+    for (int y = -r - 1; y <= r + 1; y++) {
+        int py = cy + y;
+        if (py < 0 || py >= c->h) continue;
+        for (int x = -r - 1; x <= r + 1; x++) {
+            int px = cx + x;
+            if (px < 0 || px >= c->w) continue;
+            float d = __builtin_sqrtf((x + 0.5f) * (x + 0.5f) + (y + 0.5f) * (y + 0.5f)) - r;
+            if (d >= 1) continue;
+            int a = d <= 0 ? 256 : (int)((1 - d) * 256);
+            uint16_t *p = c->px + py * c->w + px;
+            *p = a >= 256 ? col : blend565(*p, col, a);
+        }
+    }
+}
+
+/* Soft drop shadow: stacked translucent rounded rectangles growing outwards. */
+void draw_shadow(Canvas *c, int x, int y, int w, int h, int r, int spread, int alpha)
+{
+    for (int i = spread; i > 0; i -= 2)
+        draw_round_blend(c, x - i, y - i + spread / 2, w + 2 * i, h + 2 * i, r + i, 0, alpha / (spread / 2 + 1));
+}
+
+/* Horizontal two-colour gradient in a rounded rectangle (accent buttons). */
+void draw_hgrad(Canvas *c, int x, int y, int w, int h, int r, uint16_t c0, uint16_t c1)
+{
+    for (int i = 0; i < w; i++) {
+        int a = w > 1 ? i * 256 / (w - 1) : 0;
+        uint16_t col = blend565(c0, c1, a);
+        /* column inside the rounded shape */
+        int top = 0;
+        if (i < r || i >= w - r) {
+            int dx = i < r ? r - i : i - (w - r - 1);
+            float fx = dx - 0.5f, rr = (float)r, fy = rr * rr - fx * fx;
+            top = fy > 0 ? (int)(rr - __builtin_sqrtf(fy) + 0.5f) : r;
+        }
+        for (int j = top; j < h - top; j++) {
+            int px = x + i, py = y + j;
+            if (px >= 0 && px < c->w && py >= 0 && py < c->h) c->px[py * c->w + px] = col;
+        }
+    }
 }

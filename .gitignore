@@ -4,3 +4,4 @@ garlicstore/package/GarlicStore/lib/
 garlicstore/package/GarlicStore/cacert.pem
 garlicstore/package/GarlicStore/cache/
 __pycache__/
+garlicstore/third_party/
