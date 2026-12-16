@@ -1,12 +1,12 @@
 {
   "name": "Garlic Store",
   "folder": "GarlicStore",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "category": "Tools",
   "author": "Willie",
   "summary": "This store: get, update and remove apps over Wi-Fi",
   "description": "Garlic Store is the store you are looking at. It lists the apps on the shelf, installs them into your Apps menu and tells you when an update is ready.\n\nUpdates keep each app's own settings. Removing an app deletes its folder.\n\nGarlic Store updates itself from here too.",
-  "changes": "Much snappier: the frosted panels and backdrops are drawn once and reused, and the next screens are prepared while you look at this one.",
+  "changes": "Press X on the home screen to see the store's own history: every major update and each new look.",
   "history": [
     {
       "label": "1.0.0",
@@ -23,12 +23,6 @@
       "image": "history-2.png"
     },
     {
-      "label": "1.0.2",
-      "date": "Dec 16",
-      "title": "The RUBY card fix",
-      "text": "On a second SD card the store said there was no Wi-Fi. The Miyoo's clock was wrong, so secure downloads failed. Now the store sets the clock itself."
-    },
-    {
       "label": "1.1.0",
       "date": "Dec 16, afternoon",
       "title": "A sleek new look",
@@ -36,10 +30,10 @@
       "image": "history-4.png"
     },
     {
-      "label": "1.2.0",
-      "date": "Dec 16",
-      "title": "Manage and History",
-      "text": "The Manage tab lists every app on the SD card and removes any of them. And this timeline shows how each app grew.",
+      "label": "1.2",
+      "date": "Dec 16, evening",
+      "title": "Manage, history and speed",
+      "text": "A Manage tab that removes any app on the SD card, this timeline (X on the home screen), and a store that runs 3 times faster.",
       "image": "history-5.png"
     }
   ]

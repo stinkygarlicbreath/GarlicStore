@@ -6,12 +6,12 @@
     {
       "name": "Garlic Store",
       "folder": "GarlicStore",
-      "version": "1.2.2",
+      "version": "1.2.3",
       "category": "Tools",
       "author": "Willie",
       "summary": "This store: get, update and remove apps over Wi-Fi",
       "description": "Garlic Store is the store you are looking at. It lists the apps on the shelf, installs them into your Apps menu and tells you when an update is ready.\n\nUpdates keep each app's own settings. Removing an app deletes its folder.\n\nGarlic Store updates itself from here too.",
-      "changes": "Much snappier: the frosted panels and backdrops are drawn once and reused, and the next screens are prepared while you look at this one.",
+      "changes": "Press X on the home screen to see the store's own history: every major update and each new look.",
       "history": [
         {
           "label": "1.0.0",
@@ -28,12 +28,6 @@
           "image": "apps/GarlicStore/history-2.png"
         },
         {
-          "label": "1.0.2",
-          "date": "Dec 16",
-          "title": "The RUBY card fix",
-          "text": "On a second SD card the store said there was no Wi-Fi. The Miyoo's clock was wrong, so secure downloads failed. Now the store sets the clock itself."
-        },
-        {
           "label": "1.1.0",
           "date": "Dec 16, afternoon",
           "title": "A sleek new look",
@@ -41,17 +35,17 @@
           "image": "apps/GarlicStore/history-4.png"
         },
         {
-          "label": "1.2.0",
-          "date": "Dec 16",
-          "title": "Manage and History",
-          "text": "The Manage tab lists every app on the SD card and removes any of them. And this timeline shows how each app grew.",
+          "label": "1.2",
+          "date": "Dec 16, evening",
+          "title": "Manage, history and speed",
+          "text": "A Manage tab that removes any app on the SD card, this timeline (X on the home screen), and a store that runs 3 times faster.",
           "image": "apps/GarlicStore/history-5.png"
         }
       ],
       "id": "GarlicStore",
-      "size": 687532,
-      "sha256": "074ff78c4b38971b6c8a015512867486a6d5d8fb027de82d68d5d9e6e4d85e6b",
-      "download": "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/GarlicStore-1.2.2.zip",
+      "size": 687722,
+      "sha256": "ebe46f0cab250766a38cccc55bd85b2572dbf61d4d9fb8586777265d535656bc",
+      "download": "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/GarlicStore-1.2.3.zip",
       "icon": "apps/GarlicStore/icon.png",
       "screenshots": [
         "apps/GarlicStore/screenshot-1.png",
@@ -68,21 +62,6 @@
       "summary": "Calculator, tip & split, currency and sale prices",
       "description": "Four money helpers in one app, built for the Miyoo's buttons.\n\nCalc: a calculator with a running tape of your last answers.\nTip & Split: pick the tip, split the bill between friends, and round up if you like.\nCurrency: convert between 160 currencies. Press START with Wi-Fi on to get today's rates; the last rates are saved for when you're offline.\nSale: work out the price after a discount, an extra discount and sales tax.\n\nL1/R1 switch tabs, SELECT shows the controls, MENU quits.",
       "changes": "First release.",
-      "history": [
-        {
-          "label": "Idea",
-          "date": "Dec 15",
-          "title": "Number 5 on the list",
-          "text": "It started as \"Pocket Money\", app 5 of 18 planned for the Miyoo: a money helper you run with the buttons alone."
-        },
-        {
-          "label": "1.0.0",
-          "date": "Dec 16",
-          "title": "Four helpers in one",
-          "text": "A calculator with a tape, tip and split, currency with live rates, and a sale price checker. Renamed Pocket Change and put in the store.",
-          "image": "apps/PocketChange/history-2.png"
-        }
-      ],
       "id": "PocketChange",
       "size": 623336,
       "sha256": "c617aa612e9a8b55a4daf15a6873972063ca6cd8cfc93f8af66b36d18e53bfa7",
@@ -104,27 +83,6 @@
       "summary": "Unofficial GTA VI map with pins you can tick off",
       "description": "An offline, fan-made map companion for GTA VI. Pan with the D-pad, zoom with L1/R1, open a pin's card with Y (photo, description, hint), mark it found with A, and jump to the nearest pin you haven't found with R2. X filters pin types, SELECT switches day and night.\n\nThe map data isn't in this download. On first start, press A and the app fetches the map, pins and photos over Wi-Fi from GTAVIMap by jeanropke (about 250 MB, 10 to 30 minutes), for your own use on your Miyoo.\n\nUnofficial and not affiliated with Rockstar Games or Take-Two Interactive. The map art, icons and pin photos belong to Rockstar Games.",
       "changes": "Downloads its own map data on first start.",
-      "history": [
-        {
-          "label": "Start",
-          "date": "Dec 15",
-          "title": "A GTA VI map for the Miyoo",
-          "text": "Built on the GTAVIMap fan project: smooth panning at over 50 frames a second, pins you can tick off, and finds that are saved."
-        },
-        {
-          "label": "Upgrades",
-          "date": "Dec 16",
-          "title": "Photos, colours and names",
-          "text": "Pin cards with photos, coloured pin groups, a bigger UI, closer zoom, area names and a night map."
-        },
-        {
-          "label": "1.1.0",
-          "date": "Dec 16",
-          "title": "Ready for the store",
-          "text": "The download is now small: on first start the app fetches the map, pins and photos itself over Wi-Fi.",
-          "image": "apps/LeonidaMap/history-3.png"
-        }
-      ],
       "id": "LeonidaMap",
       "size": 732832,
       "sha256": "d625c3437c9189f616fa4ffcaa182188d5bd46bfaede0115b3a6fa1068f025cd",

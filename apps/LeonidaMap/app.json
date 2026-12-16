@@ -6,26 +6,5 @@
   "author": "Willie",
   "summary": "Unofficial GTA VI map with pins you can tick off",
   "description": "An offline, fan-made map companion for GTA VI. Pan with the D-pad, zoom with L1/R1, open a pin's card with Y (photo, description, hint), mark it found with A, and jump to the nearest pin you haven't found with R2. X filters pin types, SELECT switches day and night.\n\nThe map data isn't in this download. On first start, press A and the app fetches the map, pins and photos over Wi-Fi from GTAVIMap by jeanropke (about 250 MB, 10 to 30 minutes), for your own use on your Miyoo.\n\nUnofficial and not affiliated with Rockstar Games or Take-Two Interactive. The map art, icons and pin photos belong to Rockstar Games.",
-  "changes": "Downloads its own map data on first start.",
-  "history": [
-    {
-      "label": "Start",
-      "date": "Dec 15",
-      "title": "A GTA VI map for the Miyoo",
-      "text": "Built on the GTAVIMap fan project: smooth panning at over 50 frames a second, pins you can tick off, and finds that are saved."
-    },
-    {
-      "label": "Upgrades",
-      "date": "Dec 16",
-      "title": "Photos, colours and names",
-      "text": "Pin cards with photos, coloured pin groups, a bigger UI, closer zoom, area names and a night map."
-    },
-    {
-      "label": "1.1.0",
-      "date": "Dec 16",
-      "title": "Ready for the store",
-      "text": "The download is now small: on first start the app fetches the map, pins and photos itself over Wi-Fi.",
-      "image": "history-3.png"
-    }
-  ]
+  "changes": "Downloads its own map data on first start."
 }

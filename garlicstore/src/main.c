@@ -26,7 +26,7 @@
 #include <strings.h>
 #include <linux/input.h>
 
-#define APP_VERSION "1.2.2"
+#define APP_VERSION "1.2.3"
 #define SELF_FOLDER "GarlicStore"
 #define DEFAULT_URL "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/store.json"
 #define URL_FILE "store_url.txt"
@@ -445,6 +445,7 @@ typedef struct {
     int dscroll;                /* detail text scroll, in lines */
     int shot;                   /* screenshot shown on the detail page */
     int hsel;                   /* moment picked on the history timeline */
+    int hist_back;              /* view to return to from the timeline */
     /* what the remove dialog is about: a store app or any folder in App/ */
     char rm_folder[64], rm_label[64]; const Img *rm_icon; bool rm_system; int rm_entry;
     int net;                    /* 0 refreshing, 1 online, 2 offline */
@@ -1160,8 +1161,8 @@ static void draw_home(App *a, Canvas *cv, double t)
     app_card(cv, e, empty);
     tab_bar(a, cv, 240);
     if (n) grid(a, cv, idx, n);
-    static const char *const h[] = { "A", "Open", "Y", "Get", "START", "Refresh", "SELECT", "Help" };
-    hint_bar(cv, h, 4);
+    static const char *const h[] = { "A", "Open", "Y", "Get", "X", "History", "START", "Refresh", "SELECT", "Help" };
+    hint_bar(cv, h, 5);
 }
 
 /* ---------------------------------------------------------------- app page */
@@ -1207,7 +1208,7 @@ static void draw_history(App *a, Canvas *cv, double t)
     int px = 16, py = 58, pw = 224, ph = 374;
     shadow(cv, px, py, pw, ph, 20, 10, 90);
     glass(cv, px, py, pw, ph, 20, 225);
-    P_text(cv, F_SM, px + 16, py + 10, "THE STORY SO FAR", C_FAINT);
+    P_text(cv, F_SM, px + 16, py + 10, e->self ? "STORE HISTORY" : "THE STORY SO FAR", C_FAINT);
     const int step = 60, vis = 5, top = py + 54;
     int first = a->hsel - vis / 2;
     if (first > n - vis) first = n - vis;
@@ -1429,14 +1430,14 @@ static void draw_confirm(App *a, Canvas *cv)
 
 static void draw_help(Canvas *cv)
 {
-    int x, y, w, h = 370;
+    int x, y, w, h = 400;
     modal_card(cv, h, &x, &y, &w);
     if (g_self_icon) P_img_draw(cv, g_self_icon, x + 28, y + 24);
     P_text(cv, F_BIG, x + 64, y + 18, "Garlic Store", C_TEXT);
     P_text_right(cv, F_SM, x + w - 28, y + 26, "v" APP_VERSION, C_FAINT);
     static const char *lines[][2] = {
-        { "D-PAD", "choose an app" }, { "A", "open the app's page" }, { "Y", "get or update; history on a page" },
-        { "X", "remove an app" }, { "L1/R1", "All, Installed, Updates, Manage" }, { "START", "check the store again" },
+        { "D-PAD", "choose an app" }, { "A", "open the app's page" }, { "Y", "get or update" }, { "X", "the store's history" },
+        { "X", "remove (app page, Manage)" }, { "L1/R1", "All, Installed, Updates, Manage" }, { "START", "check the store again" },
         { "MENU", "quit" },
     };
     for (unsigned i = 0; i < sizeof lines / sizeof lines[0]; i++) {
@@ -1638,7 +1639,7 @@ static void handle_input(App *a, Input *in)
 
     if (a->view == V_HISTORY) {
         Entry *e = &g_apps[a->cur];
-        if (in->pressed[B_B] || in->pressed[B_Y]) { a->view = V_DETAIL; return; }
+        if (in->pressed[B_B] || in->pressed[B_Y] || in->pressed[B_X]) { a->view = a->hist_back; return; }
         if ((rep(in, B_DOWN) || rep(in, B_RIGHT)) && a->hsel + 1 < e->nhist) a->hsel++;
         if ((rep(in, B_UP) || rep(in, B_LEFT)) && a->hsel > 0) a->hsel--;
         return;
@@ -1647,7 +1648,7 @@ static void handle_input(App *a, Input *in)
         Entry *e = &g_apps[a->cur];
         if (in->pressed[B_B]) { a->view = V_LIST; return; }
         if (in->pressed[B_Y]) {
-            if (e->nhist) { a->view = V_HISTORY; a->hsel = 0; }
+            if (e->nhist) { a->view = V_HISTORY; a->hsel = 0; a->hist_back = V_DETAIL; }
             else toast(a, "No history for this app yet");
             return;
         }
@@ -1661,6 +1662,13 @@ static void handle_input(App *a, Input *in)
     }
     if (in->pressed[B_L1]) a->tab = (a->tab + TAB_N - 1) % TAB_N;
     if (in->pressed[B_R1]) a->tab = (a->tab + 1) % TAB_N;
+    if (in->pressed[B_X] && a->tab != TAB_MANAGE) {   /* the store's own story */
+        int self = -1;
+        for (int i = 0; i < g_napps; i++) if (g_apps[i].self) self = i;
+        if (self >= 0 && g_apps[self].nhist) { a->cur = self; a->view = V_HISTORY; a->hsel = 0; a->hist_back = V_LIST; }
+        else toast(a, "The store's history isn't loaded yet");
+        return;
+    }
     if (a->tab == TAB_MANAGE) {
         if (!g_nloc) return;
         int *sel = &a->sel[TAB_MANAGE];
