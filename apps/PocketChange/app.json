@@ -1,0 +1,10 @@
+{
+  "name": "Pocket Change",
+  "folder": "PocketChange",
+  "version": "1.0.0",
+  "category": "Utilities",
+  "author": "Willie",
+  "summary": "Calculator, tip & split, currency and sale prices",
+  "description": "Four money helpers in one app, built for the Miyoo's buttons.\n\nCalc: a calculator with a running tape of your last answers.\nTip & Split: pick the tip, split the bill between friends, and round up if you like.\nCurrency: convert between 160 currencies. Press START with Wi-Fi on to get today's rates; the last rates are saved for when you're offline.\nSale: work out the price after a discount, an extra discount and sales tax.\n\nL1/R1 switch tabs, SELECT shows the controls, MENU quits.",
+  "changes": "First release."
+}

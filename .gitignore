@@ -1,0 +1,6 @@
+dist/
+garlicstore/build/
+garlicstore/package/GarlicStore/garlicstore
+garlicstore/package/GarlicStore/lib/
+garlicstore/package/GarlicStore/cacert.pem
+garlicstore/package/GarlicStore/cache/

@@ -1,0 +1,6 @@
+{
+    "label": "Garlic Store",
+    "icon": "./icon.png",
+    "launch": "./launch.sh",
+    "description": "Get, update and remove apps over Wi-Fi"
+}

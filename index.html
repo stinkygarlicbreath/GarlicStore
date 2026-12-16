@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Garlic Store: apps for the Miyoo Mini Plus</title>
+<meta name="description" content="Free apps for the Miyoo Mini and Mini Plus running OnionOS. Download them here, or get Garlic Store and install them over Wi-Fi.">
+<link rel="icon" href="apps/GarlicStore/icon.png">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <img class="logo" src="apps/GarlicStore/icon.png" alt="">
+    <div>
+      <h1>Garlic Store</h1>
+      <p class="tag">Free apps for the Miyoo Mini and Mini Plus (OnionOS)</p>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="how">
+    <h2>Get started</h2>
+    <ol>
+      <li><b>Download Garlic Store</b> with the button on its card below.</li>
+      <li>Put the Miyoo's SD card in your computer and unzip the download into the <code>App</code> folder, so you get <code>App/GarlicStore</code>.</li>
+      <li>Put the card back, turn on Wi-Fi, and open <b>Apps &rarr; Garlic Store</b>. Install and update everything else from there.</li>
+    </ol>
+    <p class="note">Prefer doing it by hand? Every app's zip unzips into <code>App</code> the same way.</p>
+  </section>
+
+  <section>
+    <h2>Apps</h2>
+    <div id="apps" class="apps"><p class="muted">Loading the shelf&hellip;</p></div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p>Made for OnionOS on the Miyoo Mini Plus. Apps bring their own SDL2 and run from the <code>App</code> folder.
+  Not affiliated with Miyoo or OnionOS. Source and releases on <a href="https://github.com/stinkygarlicbreath/GarlicStore">GitHub</a>.</p>
+</footer>
+
+<div id="viewer" class="viewer" hidden><img alt=""><button aria-label="Close">&times;</button></div>
+<script src="site.js"></script>
+</body>
+</html>
