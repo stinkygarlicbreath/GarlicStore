@@ -4,3 +4,6 @@ garlicstore/package/GarlicStore/lib/
 garlicstore/package/GarlicStore/cacert.pem
 garlicstore/package/GarlicStore/cache/
 __pycache__/
+panels/build/
+panels/package/Panels/panels
+panels/package/Panels/lib/
