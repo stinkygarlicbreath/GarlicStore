@@ -3,14 +3,16 @@
 #define CACHE_H
 #include "book.h"
 
-enum { FIT_WIDTH, FIT_PAGE };
+enum { FIT_WIDTH, FIT_PAGE, FIT_BOOK };   /* FIT_BOOK: one page of an open book (sw x sh is one page) */
 typedef struct { int sw, sh, fit, zoom, trim; } ViewKey;   /* zoom: index into zoom_levels */
 extern const int zoom_levels[];     /* percent */
 #define ZOOM_N 7
+#define BOOK_GAP 22   /* space between the two pages of the open book */
 
 typedef struct {
     int page, state;                /* state: 0 free, 1 ready, 2 error */
-    Pic pic; int crop[4], trim[4];
+    Pic pic; int crop[4], trim[4];   /* pic.px is freed for pages further away (decoded again if needed) */
+    int pw, ph;                      /* decoded size (kept when the picture is freed) */
     uint16_t *view; int vw, vh; ViewKey vk;
     bool busy;                      /* view being rebuilt by the main thread */
     unsigned lru;
@@ -27,6 +29,7 @@ typedef struct {
     unsigned lru;
 } Thumb;
 
+extern void (*cache_log)(const char *fmt, ...);   /* optional timing log */
 void cache_init(const char *thumb_dir);
 void cache_shutdown(void);
 void cache_lock(void);

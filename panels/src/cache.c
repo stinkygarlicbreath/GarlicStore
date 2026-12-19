@@ -6,19 +6,24 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
+
+void (*cache_log)(const char *fmt, ...);
+static double ms_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
 
 const int zoom_levels[ZOOM_N] = { 100, 125, 150, 175, 200, 250, 300 };
 
-#define NSLOT 5
+#define NSLOT 7
 #define NTHUMB 48
-#define MAX_WANT 6
+#define MAX_WANT 7
+#define KEEP_PIC 2      /* the first wanted pages keep their decoded picture for quick zooming */
 #define MAX_TWANT 12
 /* Pages are kept at most this big after decoding (enough for 3x zoom at fit-width). */
 #define PAGE_MAX_W 1920
-#define PAGE_MAX_PX (2800 * 1000)
+#define PAGE_MAX_PX (2200 * 1000)
 #define VIEW_MAX_PX (6 * 1000 * 1000)
 
-static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t mu = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;   /* recursive: drawing code asks about pages while holding it */
 static pthread_cond_t cv = PTHREAD_COND_INITIALIZER, idle_cv = PTHREAD_COND_INITIALIZER;
 static pthread_t th;
 static bool quit, working;
@@ -44,8 +49,10 @@ static bool key_eq(const ViewKey *a, const ViewKey *b) { return !memcmp(a, b, si
 
 void view_size(const ViewKey *k, int cw, int ch, int *vw, int *vh)
 {
-    double s = (double)k->sw / cw;
-    if (k->fit == FIT_PAGE) { double t = (double)k->sh / ch; if (t < s) s = t; }
+    int bw = k->sw;
+    if (k->fit == FIT_BOOK && cw > ch) bw = k->sw * 2 + BOOK_GAP;   /* a two-page spread fills the whole book */
+    double s = (double)bw / cw;
+    if (k->fit != FIT_WIDTH) { double t = (double)k->sh / ch; if (t < s) s = t; }
     s *= zoom_levels[k->zoom] / 100.0;
     if ((double)cw * ch * s * s > VIEW_MAX_PX) s = __builtin_sqrt((double)VIEW_MAX_PX / ((double)cw * ch));
     *vw = (int)(cw * s + 0.5); *vh = (int)(ch * s + 0.5);
@@ -76,6 +83,7 @@ Slot *cache_slot(int page)
 }
 
 static bool wanted(int page) { for (int i = 0; i < nwant; i++) if (want[i] == page) return true; return false; }
+static bool keep_pic(int page) { for (int i = 0; i < nwant && i < KEEP_PIC; i++) if (want[i] == page) return true; return false; }
 
 static Slot *free_slot(void)
 {
@@ -165,8 +173,9 @@ static void *worker(void *arg)
         if (book) for (int i = 0; i < nwant && job_page < 0 && !job_view; i++) {
             Slot *s = NULL;
             for (int j = 0; j < NSLOT; j++) if (slots[j].state && slots[j].page == want[i]) s = &slots[j];
+            if (s && s->state == 1 && !s->busy && !key_eq(&s->vk, &key) && !s->pic.px) { slot_clear(s); s = NULL; }
             if (!s) job_page = want[i];
-            else if (s->state == 1 && !s->busy && !key_eq(&s->vk, &key)) job_view = s;
+            else if (s->state == 1 && !s->busy && s->pic.px && !key_eq(&s->vk, &key)) job_view = s;
         }
         /* 2. covers for the library */
         char *tpath = NULL;
@@ -187,11 +196,13 @@ static void *worker(void *arg)
         } else if (job_page >= 0) {
             Slot tmp; memset(&tmp, 0, sizeof tmp);
             tmp.page = job_page;
+            double t0 = ms_now();
             size_t len = 0; unsigned char *data = book_read(b, job_page, &len);
+            double t1 = ms_now(), t2 = t1;
             if (!data) { tmp.state = 2; snprintf(tmp.err, sizeof tmp.err, "Can't read this page from the file"); }
             else {
                 if (pic_decode(data, len, PAGE_MAX_W, PAGE_MAX_PX, &tmp.pic, tmp.err, sizeof tmp.err)) {
-                    tmp.state = 1;
+                    tmp.state = 1; t2 = ms_now();
                     tmp.crop[2] = tmp.pic.w; tmp.crop[3] = tmp.pic.h;
                     pic_trim_rect(&tmp.pic, tmp.trim);
                     tmp.view = build_view(&tmp.pic, crop_for(&tmp, &k), &k, &tmp.vw, &tmp.vh);
@@ -199,10 +210,16 @@ static void *worker(void *arg)
                 } else tmp.state = 2;
                 free(data);
             }
+            if (cache_log) cache_log("page %d: %zu KB, read %.0f ms, decode %.0f ms (%dx%d), view %.0f ms (%dx%d)", job_page + 1, len / 1024,
+                                     t1 - t0, t2 - t1, tmp.pic.w, tmp.pic.h, ms_now() - t2, tmp.vw, tmp.vh);
             cache_lock();
             Slot *s = book == b && wanted(job_page) && !cache_slot(job_page) ? free_slot() : NULL;
-            if (s) { slot_clear(s); *s = tmp; s->lru = ++lru_clock; changed(); }
-            else slot_clear(&tmp);
+            if (s) {
+                slot_clear(s); *s = tmp; s->lru = ++lru_clock;
+                s->pw = s->pic.w; s->ph = s->pic.h;
+                if (!keep_pic(job_page)) pic_free(&s->pic);
+                changed();
+            } else slot_clear(&tmp);
         } else {
             uint16_t *px = NULL; int w = 0, h = 0, np = 0;
             bool ok = make_thumb(tpath, &px, &w, &h, &np);
@@ -265,7 +282,7 @@ bool cache_view_now(int page)
 {
     cache_lock();
     Slot *s = cache_slot(page);
-    if (!s || s->state != 1 || s->busy || key_eq(&s->vk, &key)) { cache_unlock(); return false; }
+    if (!s || s->state != 1 || s->busy || !s->pic.px || key_eq(&s->vk, &key)) { cache_unlock(); return false; }
     s->busy = true;
     ViewKey k = key;
     cache_unlock();
