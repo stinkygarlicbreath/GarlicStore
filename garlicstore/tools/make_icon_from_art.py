@@ -1,4 +1,4 @@
-"""Garlic Store icon from Willie's artwork (art/garlic_icon_source.jpg): square crop around the garlic,
+"""Garlic Store icon from newkid's artwork (art/garlic_icon_source.jpg): square crop around the garlic,
 rounded corners. Usage: python3 tools/make_icon_from_art.py OUT.png SIZE"""
 import sys
 from PIL import Image, ImageDraw

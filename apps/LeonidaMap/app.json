@@ -3,7 +3,7 @@
   "folder": "LeonidaMap",
   "version": "1.1.0",
   "category": "Maps",
-  "author": "Willie",
+  "author": "newkid",
   "summary": "Unofficial GTA VI map with pins you can tick off",
   "description": "An offline, fan-made map companion for GTA VI. Pan with the D-pad, zoom with L1/R1, open a pin's card with Y (photo, description, hint), mark it found with A, and jump to the nearest pin you haven't found with R2. X filters pin types, SELECT switches day and night.\n\nThe map data isn't in this download. On first start, press A and the app fetches the map, pins and photos over Wi-Fi from GTAVIMap by jeanropke (about 250 MB, 10 to 30 minutes), for your own use on your Miyoo.\n\nUnofficial and not affiliated with Rockstar Games or Take-Two Interactive. The map art, icons and pin photos belong to Rockstar Games.",
   "changes": "Downloads its own map data on first start."
