@@ -4,13 +4,16 @@
 Only needed when changing the UI font; the generated header is checked in.
 Usage: python3 tools/gen_font.py /usr/share/fonts/opentype/inter/Inter-SemiBold.otf 19 src/font_data.h
        python3 tools/gen_font.py /usr/share/fonts/opentype/inter/Inter-ExtraBold.otf 26 src/font_big.h big_
-       (the optional last argument prefixes every name, for a second font)
+       (the optional last argument prefixes every name, for a second font;
+        add --mono for crisp unsmoothed pixels with pixel fonts)
 """
 import sys
 from PIL import Image, ImageDraw, ImageFont
 
-path, size, out = sys.argv[1], int(sys.argv[2]), sys.argv[3]
-pre = sys.argv[4] if len(sys.argv) > 4 else ""
+args = [a for a in sys.argv[1:] if a != "--mono"]
+mono = "--mono" in sys.argv
+path, size, out = args[0], int(args[1]), args[2]
+pre = args[3] if len(args) > 3 else ""
 P = pre.upper()
 font = ImageFont.truetype(path, size)
 ascent, descent = font.getmetrics()
@@ -27,7 +30,10 @@ for cp in range(32, 127):
     x0, y0, x1, y1 = bbox
     w, h = x1 - x0, y1 - y0
     img = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(img).text((-x0, -y0), ch, font=font, fill=255)
+    dr = ImageDraw.Draw(img)
+    if mono:
+        dr.fontmode = "1"  # crisp pixels, no smoothing (for pixel fonts)
+    dr.text((-x0, -y0), ch, font=font, fill=255)
     glyphs.append((w, h, x0, y0, adv, len(data)))
     data += img.tobytes()
 
