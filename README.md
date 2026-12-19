@@ -36,7 +36,8 @@ unofficial and not affiliated with Rockstar Games or Take-Two Interactive.
 ## Download stats
 
 `python3 tools/download_stats.py` prints how many times each app's zip has been downloaded. Only downloads from the
-release files count, which is why `store.json` links to them.
+release files count, which is why `store.json` links to them. The website shows the same numbers in a Downloads
+section and on each app's card (live from GitHub; hidden until the first release exists).
 
 ## Building Garlic Store
 

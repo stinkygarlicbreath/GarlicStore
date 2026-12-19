@@ -18,6 +18,14 @@ h2 { font-size: 1.3rem; margin: 34px 0 14px; }
 .how ol { padding-left: 1.3em; margin: 0; }
 .how li { margin: 8px 0; }
 .note, .muted { color: var(--dim); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+.stat { background: var(--panel); border-radius: 16px; padding: 16px 20px; border: 1px solid var(--key); }
+.stat .num { font-size: 1.9rem; font-weight: 800; line-height: 1.1; color: var(--text); }
+.stat .lbl { color: var(--dim); font-size: .9rem; margin-top: 2px; }
+.stat.big { background: var(--panel2); border-color: var(--garlic); }
+.stat.big .num { color: var(--garlic); }
+.dl-chip { display: inline-block; margin-top: 6px; background: var(--key); color: var(--dim); font-size: .8rem; padding: 2px 10px; border-radius: 999px; }
+.dl-chip[hidden] { display: none; }
 .apps { display: grid; gap: 18px; }
 .card { background: var(--panel); border-radius: 18px; padding: 22px; display: grid; grid-template-columns: 96px 1fr; gap: 6px 20px; }
 .card .icon { width: 96px; height: 96px; grid-row: span 2; }
