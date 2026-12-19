@@ -1,0 +1,6 @@
+{
+    "label": "Panels",
+    "icon": "./icon.png",
+    "launch": "./launch.sh",
+    "description": "Comic, zine and manga reader (CBZ, CBR, folders of pictures)"
+}
