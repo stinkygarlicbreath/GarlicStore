@@ -16,7 +16,7 @@ Every other app's zip can be installed by hand the same way.
 ## How the store works
 
 - `store.json` is the list of apps. Garlic Store and the website both read it from GitHub Pages.
-- Each app's zip lives in `downloads/` and is served by GitHub Pages. The zip holds one folder (`<Folder>/launch.sh`, `config.json`, ...) plus a `.shelf_version` file.
+- Each app's zip is a GitHub release file (the copy in `downloads/` is what gets uploaded). The zip holds one folder (`<Folder>/launch.sh`, `config.json`, ...) plus a `.shelf_version` file.
 - Garlic Store checks the zip's SHA-256 before unpacking it, then copies it over `App/<Folder>`. Files an app made itself (settings, saves) stay when it updates.
 
 ## Leonida Map and its data
@@ -30,7 +30,13 @@ unofficial and not affiliated with Rockstar Games or Take-Two Interactive.
 
 1. Add `apps/<id>/app.json` (name, folder, version, category, summary, description, changes), `icon.png` and `screenshot-N.png` (640×480), and list the id in `apps/order.json`.
 2. Build the zip and the index: `python3 tools/build_store.py --pkg <id>=/path/to/package/<Folder>`
-3. Commit `downloads/<Folder>-<version>.zip` and `store.json` (delete the old version's zip once nobody needs it).
+3. Publish the release: `python3 tools/publish_releases.py` (needs `gh auth login` as the repo owner). It attaches the zip to a GitHub release and points `store.json` at it, so GitHub counts the downloads.
+4. Commit and push `store.json` (and the zip in `downloads/`).
+
+## Download stats
+
+`python3 tools/download_stats.py` prints how many times each app's zip has been downloaded. Only downloads from the
+release files count, which is why `store.json` links to them.
 
 ## Building Garlic Store
 

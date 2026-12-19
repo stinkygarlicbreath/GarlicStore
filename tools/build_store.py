@@ -8,7 +8,8 @@ Usage:
 For each app in apps/<id>/app.json whose package folder is given with --pkg, this writes
 downloads/<Folder>-<version>.zip (the folder at the top of the zip, plus a .shelf_version file)
 and fills in its size and sha256. Apps without --pkg keep the size/sha256 already in store.json.
-The zips are committed and downloaded from raw.githubusercontent.com (--download-base overrides that).
+Each zip is downloaded from its GitHub release (so GitHub counts the downloads); publish the releases with
+tools/publish_releases.py. --download-base overrides the URL, e.g. for testing.
 """
 import argparse, hashlib, json, os, sys, zipfile
 
@@ -80,7 +81,7 @@ def main():
             meta["download"] = args.download_base.rstrip("/") + "/" + zip_name
         else:
             owner, name = REPO.split("/")
-            meta["download"] = f"https://raw.githubusercontent.com/{owner}/{name}/main/downloads/{zip_name}"
+            meta["download"] = f"https://github.com/{owner}/{name}/releases/download/{folder}-v{ver}/{zip_name}"
         base = f"apps/{app_id}/"
         meta["icon"] = base + "icon.png"
         shots = sorted(f for f in os.listdir(os.path.join(ROOT, "apps", app_id)) if f.startswith("screenshot") and f.endswith(".png"))
