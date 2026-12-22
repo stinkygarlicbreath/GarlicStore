@@ -45,7 +45,7 @@
       "id": "GarlicStore",
       "size": 687722,
       "sha256": "ebe46f0cab250766a38cccc55bd85b2572dbf61d4d9fb8586777265d535656bc",
-      "download": "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/GarlicStore-1.2.3.zip",
+      "download": "https://github.com/stinkygarlicbreath/GarlicStore/releases/download/GarlicStore-v1.2.3/GarlicStore-1.2.3.zip",
       "icon": "apps/GarlicStore/icon.png",
       "screenshots": [
         "apps/GarlicStore/screenshot-1.png",
