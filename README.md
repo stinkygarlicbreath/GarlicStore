@@ -11,7 +11,7 @@ A small app store for the **Miyoo Mini / Mini Plus** running **OnionOS**.
 ### <img src="apps/GarlicStore/icon.png" width="36" height="36" align="center" alt=""> Garlic Store
 
 This store: get, update and remove apps over Wi-Fi  
-*Tools · v1.2.3 · by newkid* · [Download](https://github.com/stinkygarlicbreath/GarlicStore/releases/download/GarlicStore-v1.2.3/GarlicStore-1.2.3.zip)
+*Tools · v1.2.3 · by wariobro* · [Download](https://github.com/stinkygarlicbreath/GarlicStore/releases/download/GarlicStore-v1.2.3/GarlicStore-1.2.3.zip)
 
 <p>
   <img src="apps/GarlicStore/screenshot-1.png" width="270" alt="Garlic Store screenshot 1">
@@ -22,7 +22,7 @@ This store: get, update and remove apps over Wi-Fi
 ### <img src="apps/PocketChange/icon.png" width="36" height="36" align="center" alt=""> Pocket Change
 
 Calculator, tip & split, currency and sale prices  
-*Utilities · v1.0.0 · by newkid* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/PocketChange-1.0.0.zip)
+*Utilities · v1.0.0 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/PocketChange-1.0.0.zip)
 
 <p>
   <img src="apps/PocketChange/screenshot-1.png" width="270" alt="Pocket Change screenshot 1">
@@ -34,17 +34,18 @@ Calculator, tip & split, currency and sale prices
 ### <img src="apps/LeonidaMap/icon.png" width="36" height="36" align="center" alt=""> Leonida Map
 
 Unofficial GTA VI map with pins you can tick off  
-*Maps · v1.1.0 · by newkid* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/LeonidaMap-1.1.0.zip)
+*Maps · v1.1.0 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/LeonidaMap-1.1.0.zip)
 
 <p>
   <img src="apps/LeonidaMap/screenshot-1.png" width="270" alt="Leonida Map screenshot 1">
   <img src="apps/LeonidaMap/screenshot-2.png" width="270" alt="Leonida Map screenshot 2">
+  <img src="apps/LeonidaMap/screenshot-3.png" width="270" alt="Leonida Map screenshot 3">
 </p>
 
 ### <img src="apps/Panels/icon.png" width="36" height="36" align="center" alt=""> Panels
 
 Comic, zine and manga reader  
-*Reading · v1.1.1 · by newkid* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/Panels-1.1.1.zip)
+*Reading · v1.1.1 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/Panels-1.1.1.zip)
 
 <p>
   <img src="apps/Panels/screenshot-1.png" width="270" alt="Panels screenshot 1">
@@ -56,11 +57,12 @@ Comic, zine and manga reader
 ### <img src="apps/CaptainClaw/icon.png" width="36" height="36" align="center" alt=""> Captain Claw
 
 Play the 1997 PC platformer from your own copy  
-*Games · v1.0.0 · by newkid* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/CaptainClaw-1.0.0.zip)
+*Games · v1.0.1 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/CaptainClaw-1.0.1.zip)
 
 <p>
   <img src="apps/CaptainClaw/screenshot-1.png" width="270" alt="Captain Claw screenshot 1">
   <img src="apps/CaptainClaw/screenshot-2.png" width="270" alt="Captain Claw screenshot 2">
+  <img src="apps/CaptainClaw/screenshot-3.png" width="270" alt="Captain Claw screenshot 3">
 </p>
 <!-- /APPS -->
 
@@ -88,8 +90,8 @@ unofficial and not affiliated with Rockstar Games or Take-Two Interactive.
 ## Captain Claw and the game files
 
 Captain Claw's zip holds only the app: a converter that turns a person's own `CLAW.EXE` (version 1.4.4.4) into Miyoo
-code on the Miyoo itself, and our screen, sound, music and movie code. No part of the game is in it or in this
-repository. It is an unofficial fan project, not affiliated with Monolith Productions or any other owner of the game.
+code on the Miyoo itself, and our screen, sound, music and movie code. No part of the game is in the download (one
+screenshot here shows it running). It is an unofficial fan project, not affiliated with Monolith Productions or any other owner of the game.
 Its music is played with a reduced copy of the FluidR3 GM sound set (MIT) through TinySoundFont (MIT).
 
 ## Adding or updating an app

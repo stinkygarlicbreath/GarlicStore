@@ -753,7 +753,7 @@ static void icon_placeholder(Canvas *cv, int x, int y, int s, const Entry *e)
     P_text_center(cv, f, x + s / 2, y + (s - f->line_h) / 2, l, C_DIM);
 }
 
-/* "by newkid  .  Maps" */
+/* "by wariobro  .  Maps" */
 static void byline(Canvas *cv, int x, int y, const Entry *e, int maxw)
 {
     char by[80]; snprintf(by, sizeof by, "by %s", e->author[0] ? e->author : "unknown");

@@ -3,7 +3,7 @@
   "folder": "Panels",
   "version": "1.1.1",
   "category": "Reading",
-  "author": "newkid",
+  "author": "wariobro",
   "summary": "Comic, zine and manga reader",
   "description": "Read comics, zines and manga on the Miyoo, on a cosy retro desk.\n\nPut CBZ, CBR or folders of pictures (JPEG, PNG, GIF, WebP) in the Comics folder on the SD card. The first start adds two little sample comics.\n\nYour books sit on a shelf: browse with left and right, and press A to watch the book fly out and open. X switches between fit width, whole page and an open book with two pages side by side, where pages flip as you turn them.\n\nManga reads right to left: it switches on by itself for books marked as manga, and Y toggles it. Zoom (L1/R1), turn the screen to hold the Miyoo sideways, and plain margins are trimmed.\n\nEvery book remembers its page. At the end of a chapter Panels offers the next one, and L2/R2 jump between books. SELECT shows the page bar, START the settings, MENU quits.",
   "changes": "New look: a retro window style, a book shelf, books that open, and an open-book view with page flips. Sharp pixel font (Tiny5)."
