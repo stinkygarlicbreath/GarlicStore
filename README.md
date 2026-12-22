@@ -5,6 +5,65 @@ A small app store for the **Miyoo Mini / Mini Plus** running **OnionOS**.
 - **Website:** https://stinkygarlicbreath.github.io/GarlicStore/ (screenshots and download buttons)
 - **On the Miyoo:** the *Garlic Store* app lists every app here and installs, updates and removes them over Wi-Fi.
 
+## The apps
+
+<!-- APPS -->
+### <img src="apps/GarlicStore/icon.png" width="36" height="36" align="center" alt=""> Garlic Store
+
+This store: get, update and remove apps over Wi-Fi  
+*Tools · v1.2.3 · by newkid* · [Download](https://github.com/stinkygarlicbreath/GarlicStore/releases/download/GarlicStore-v1.2.3/GarlicStore-1.2.3.zip)
+
+<p>
+  <img src="apps/GarlicStore/screenshot-1.png" width="270" alt="Garlic Store screenshot 1">
+  <img src="apps/GarlicStore/screenshot-2.png" width="270" alt="Garlic Store screenshot 2">
+  <img src="apps/GarlicStore/screenshot-3.png" width="270" alt="Garlic Store screenshot 3">
+</p>
+
+### <img src="apps/PocketChange/icon.png" width="36" height="36" align="center" alt=""> Pocket Change
+
+Calculator, tip & split, currency and sale prices  
+*Utilities · v1.0.0 · by newkid* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/PocketChange-1.0.0.zip)
+
+<p>
+  <img src="apps/PocketChange/screenshot-1.png" width="270" alt="Pocket Change screenshot 1">
+  <img src="apps/PocketChange/screenshot-2.png" width="270" alt="Pocket Change screenshot 2">
+  <img src="apps/PocketChange/screenshot-3.png" width="270" alt="Pocket Change screenshot 3">
+  <img src="apps/PocketChange/screenshot-4.png" width="270" alt="Pocket Change screenshot 4">
+</p>
+
+### <img src="apps/LeonidaMap/icon.png" width="36" height="36" align="center" alt=""> Leonida Map
+
+Unofficial GTA VI map with pins you can tick off  
+*Maps · v1.1.0 · by newkid* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/LeonidaMap-1.1.0.zip)
+
+<p>
+  <img src="apps/LeonidaMap/screenshot-1.png" width="270" alt="Leonida Map screenshot 1">
+  <img src="apps/LeonidaMap/screenshot-2.png" width="270" alt="Leonida Map screenshot 2">
+</p>
+
+### <img src="apps/Panels/icon.png" width="36" height="36" align="center" alt=""> Panels
+
+Comic, zine and manga reader  
+*Reading · v1.1.1 · by newkid* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/Panels-1.1.1.zip)
+
+<p>
+  <img src="apps/Panels/screenshot-1.png" width="270" alt="Panels screenshot 1">
+  <img src="apps/Panels/screenshot-2.png" width="270" alt="Panels screenshot 2">
+  <img src="apps/Panels/screenshot-3.png" width="270" alt="Panels screenshot 3">
+  <img src="apps/Panels/screenshot-4.png" width="270" alt="Panels screenshot 4">
+</p>
+
+### <img src="apps/CaptainClaw/icon.png" width="36" height="36" align="center" alt=""> Captain Claw
+
+Play the 1997 PC platformer from your own copy  
+*Games · v1.0.0 · by newkid* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/CaptainClaw-1.0.0.zip)
+
+<p>
+  <img src="apps/CaptainClaw/screenshot-1.png" width="270" alt="Captain Claw screenshot 1">
+  <img src="apps/CaptainClaw/screenshot-2.png" width="270" alt="Captain Claw screenshot 2">
+</p>
+<!-- /APPS -->
+
 ## Install Garlic Store
 
 1. Download `GarlicStore-x.y.z.zip` from the website (or the `downloads` folder here).
@@ -37,8 +96,9 @@ Its music is played with a reduced copy of the FluidR3 GM sound set (MIT) throug
 
 1. Add `apps/<id>/app.json` (name, folder, version, category, summary, description, changes), `icon.png` and `screenshot-N.png` (640×480), and list the id in `apps/order.json`.
 2. Build the zip and the index: `python3 tools/build_store.py --pkg <id>=/path/to/package/<Folder>`
-3. Publish the release: `python3 tools/publish_releases.py` (needs `gh auth login` as the repo owner). It attaches the zip to a GitHub release and points `store.json` at it, so GitHub counts the downloads.
-4. Commit and push `store.json` (and the zip in `downloads/`).
+3. Refresh the screenshots on the GitHub page: `python3 tools/readme_apps.py`
+4. Publish the release: `python3 tools/publish_releases.py` (needs `gh auth login` as the repo owner). It attaches the zip to a GitHub release and points `store.json` at it, so GitHub counts the downloads.
+5. Commit and push `store.json`, `README.md` (and the zip in `downloads/`).
 
 ## Download stats
 
