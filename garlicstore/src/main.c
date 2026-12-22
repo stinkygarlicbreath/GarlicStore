@@ -26,7 +26,7 @@
 #include <strings.h>
 #include <linux/input.h>
 
-#define APP_VERSION "1.2.4"
+#define APP_VERSION "1.2.5"
 #define SELF_FOLDER "GarlicStore"
 #define DEFAULT_URL "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/store.json"
 #define URL_FILE "store_url.txt"
@@ -824,16 +824,7 @@ static Img *cache_backdrop(const char *path, int h)
     bool hit; Slot *s = cache_slot(key, &hit);
     if (hit) return s->im;
     double t0 = now_s();
-    Img *im = img_load_cover(path, SCREEN_W, h, 16, 90);
-    if (im) {
-        Canvas c = { im->px, im->w, im->h };
-        for (int y = 0; y < 64 && y < h; y++) draw_blend_rect(&c, 0, y, SCREEN_W, 1, 0, (64 - y) * 2);
-        int f0 = h - 110;
-        for (int y = f0 < 0 ? 0 : f0; y < h; y++) {
-            int a = (y - f0) * 256 / (h - f0);
-            draw_blend_rect(&c, 0, y, SCREEN_W, 1, C_BG, a * a / 256);
-        }
-    }
+    Img *im = img_load_cover(path, SCREEN_W, h, 16, 90, 0x1B1C1F);   /* fades into C_BG */
     s->im = im;
     g_loads++;
     if (g_perf) logf_("perf: backdrop %.1f ms %s", (now_s() - t0) * 1000, path);

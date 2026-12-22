@@ -6,12 +6,12 @@
     {
       "name": "Garlic Store",
       "folder": "GarlicStore",
-      "version": "1.2.4",
+      "version": "1.2.5",
       "category": "Tools",
       "author": "wariobro",
       "summary": "This store: get, update and remove apps over Wi-Fi",
       "description": "Garlic Store is the store you are looking at. It lists the apps on the shelf, installs them into your Apps menu and tells you when an update is ready.\n\nUpdates keep each app's own settings. Removing an app deletes its folder.\n\nGarlic Store updates itself from here too.",
-      "changes": "Games can now go straight into your Ports menu when they are installed, and removing them takes them out again.",
+      "changes": "The blurred glass background is smooth now, with no more blocky pixels or banding.",
       "history": [
         {
           "label": "1.0.0",
@@ -43,9 +43,9 @@
         }
       ],
       "id": "GarlicStore",
-      "size": 729583,
-      "sha256": "b265e2f44dfd17d27bce2929f010dfc7738470f445561597026e7c05f0c63c98",
-      "download": "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/GarlicStore-1.2.4.zip",
+      "size": 730511,
+      "sha256": "244b0a2ff37ec79ea3786202322c2dfd31a680d3c7a35daf787210ffabb14a9f",
+      "download": "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/GarlicStore-1.2.5.zip",
       "icon": "apps/GarlicStore/icon.png",
       "screenshots": [
         "apps/GarlicStore/screenshot-1.png",

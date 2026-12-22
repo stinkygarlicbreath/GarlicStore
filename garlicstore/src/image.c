@@ -81,23 +81,53 @@ void img_draw(Canvas *c, const Img *im, int x, int y)
     }
 }
 
-/* Scale an image to cover tw x th exactly (cropping the overflow). With soft > 1 the picture is first
- * shrunk by that factor and smoothly enlarged again, which gives a cheap, even blur. dim (0..256)
- * darkens it towards black for use behind text. */
-Img *img_load_cover(const char *path, int tw, int th, int soft, int dim)
+/* One box blur pass along n pixels (3 channels each, `step` apart), edges repeated. */
+static void box_line(uint16_t *p, int n, int step, int r, uint16_t *tmp)
+{
+    for (int k = 0; k < 3; k++) {
+        for (int i = 0; i < n; i++) tmp[i] = p[i * step + k];
+        unsigned sum = 0, d = 2 * r + 1;
+        for (int i = -r; i <= r; i++) sum += tmp[i < 0 ? 0 : i >= n ? n - 1 : i];
+        for (int i = 0; i < n; i++) {
+            p[i * step + k] = (uint16_t)((sum + d / 2) / d);
+            int out = i - r, in = i + r + 1;
+            sum += tmp[in >= n ? n - 1 : in];
+            sum -= tmp[out < 0 ? 0 : out];
+        }
+    }
+}
+
+/* Three box passes each way are close to a Gaussian blur, with no visible blocks. */
+static void blur3(uint16_t *px, int w, int h, int r)
+{
+    uint16_t *tmp = malloc((w > h ? w : h) * sizeof *tmp);
+    if (!tmp) return;
+    for (int pass = 0; pass < 3; pass++) {
+        for (int y = 0; y < h; y++) box_line(px + y * w * 3, w, 3, r, tmp);
+        for (int x = 0; x < w; x++) box_line(px + x * 3, h, w * 3, r, tmp);
+    }
+    free(tmp);
+}
+
+/* Scale an image to cover tw x th exactly (cropping the overflow). With soft > 1 the picture is blurred
+ * (about soft pixels wide). dim (0..256) darkens it towards black for use behind text. The top is shaded
+ * for the status pills and the bottom fades into bg (0xRRGGBB). All of this is done with 8+ bits per
+ * channel and dithered once, at the end, so the dark gradients don't band on the 16-bit screen. */
+Img *img_load_cover(const char *path, int tw, int th, int soft, int dim, uint32_t bg)
 {
     int w, h, n;
     unsigned char *rgba = stbi_load(path, &w, &h, &n, 4);
     if (!rgba) return NULL;
-    if (soft < 1) soft = 1;
-    int sw = tw / soft, sh = th / soft;
+    /* blur a quarter-size copy: cheap, and fine enough to enlarge smoothly */
+    int div = soft > 1 ? 4 : 1;
+    int sw = tw / div, sh = th / div;
     if (sw < 2) sw = 2;
     if (sh < 2) sh = 2;
     /* source window with the target's shape */
     double ta = (double)tw / th, sa = (double)w / h;
     double cw = sa > ta ? h * ta : w, ch = sa > ta ? h : w / ta;
     double ox = (w - cw) / 2, oy = (h - ch) / 2;
-    unsigned char *small = malloc(sw * sh * 3);
+    uint16_t *small = malloc(sw * sh * 3 * sizeof *small);   /* 8.8 fixed point */
     if (!small) { stbi_image_free(rgba); return NULL; }
     for (int y = 0; y < sh; y++) {
         int y0 = (int)(oy + ch * y / sh), y1 = (int)(oy + ch * (y + 1) / sh);
@@ -112,10 +142,12 @@ Img *img_load_cover(const char *path, int tw, int th, int soft, int dim)
                     r += p[0]; g += p[1]; b += p[2]; cnt++;
                 }
             if (!cnt) cnt = 1;
-            small[(y * sw + x) * 3] = r / cnt; small[(y * sw + x) * 3 + 1] = g / cnt; small[(y * sw + x) * 3 + 2] = b / cnt;
+            uint16_t *o = small + (y * sw + x) * 3;
+            o[0] = (r << 8) / cnt; o[1] = (g << 8) / cnt; o[2] = (b << 8) / cnt;
         }
     }
     stbi_image_free(rgba);
+    if (soft > 1) blur3(small, sw, sh, soft / div);
     Img *im = malloc(sizeof *im);
     if (!im) { free(small); return NULL; }
     im->w = tw; im->h = th;
@@ -126,21 +158,33 @@ Img *img_load_cover(const char *path, int tw, int th, int soft, int dim)
     /* bilinear enlargement in 16.16 fixed point (the Miyoo's CPU is slow with doubles) */
     int sx_step = (int)(((long long)sw << 16) / tw), sy_step = (int)(((long long)sh << 16) / th);
     int keep = 256 - dim;
+    int bgc[3] = { (bg >> 16) & 255, (bg >> 8) & 255, bg & 255 };
+    static const unsigned char bayer[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+    int f0 = th - 110;
     for (int y = 0; y < th; y++) {
         int fy = y * sy_step + sy_step / 2 - 32768; if (fy < 0) fy = 0;
         int y0 = fy >> 16, y1 = y0 + 1 < sh ? y0 + 1 : y0, ty = (fy >> 8) & 255;
-        const unsigned char *r0 = small + y0 * sw * 3, *r1 = small + y1 * sw * 3;
+        const uint16_t *r0 = small + y0 * sw * 3, *r1 = small + y1 * sw * 3;
         uint16_t *out = im->px + y * tw;
+        int top = y < 64 ? (64 - y) * 2 : 0;                        /* shade, 0..128 of 256 */
+        int fa = y > f0 ? (y - f0) * 256 / (th - f0) : 0;
+        fa = fa * fa / 256;                                         /* fade into bg */
         for (int x = 0; x < tw; x++) {
             int fx = x * sx_step + sx_step / 2 - 32768; if (fx < 0) fx = 0;
             int x0 = fx >> 16, x1 = x0 + 1 < sw ? x0 + 1 : x0, tx = (fx >> 8) & 255;
-            int c[3];
+            int c[3], d = bayer[y & 3][x & 3];
             for (int k = 0; k < 3; k++) {
-                int top = r0[x0 * 3 + k] * (256 - tx) + r0[x1 * 3 + k] * tx;
-                int bot = r1[x0 * 3 + k] * (256 - tx) + r1[x1 * 3 + k] * tx;
-                c[k] = ((top * (256 - ty) + bot * ty) >> 16) * keep >> 8;
+                int up = (r0[x0 * 3 + k] * (256 - tx) + r0[x1 * 3 + k] * tx) >> 8;
+                int dn = (r1[x0 * 3 + k] * (256 - tx) + r1[x1 * 3 + k] * tx) >> 8;
+                int v = ((up * (256 - ty) + dn * ty) >> 8) * keep >> 8;   /* 8.8 */
+                v = v * (256 - top) >> 8;
+                v = (v * (256 - fa) + (bgc[k] << 8) * fa) >> 8;
+                /* ordered dither down to 5 or 6 bits */
+                int bits = k == 1 ? 6 : 5, max = (1 << bits) - 1;
+                int q = (v * max / 255 + d * 16 + 8) >> 8;
+                c[k] = q > max ? max : q;
             }
-            out[x] = (uint16_t)(((c[0] & 0xf8) << 8) | ((c[1] & 0xfc) << 3) | (c[2] >> 3));
+            out[x] = (uint16_t)((c[0] << 11) | (c[1] << 5) | c[2]);
         }
     }
     free(small);
