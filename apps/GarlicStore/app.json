@@ -1,12 +1,12 @@
 {
   "name": "Garlic Store",
   "folder": "GarlicStore",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "category": "Tools",
   "author": "wariobro",
   "summary": "This store: get, update and remove apps over Wi-Fi",
   "description": "Garlic Store is the store you are looking at. It lists the apps on the shelf, installs them into your Apps menu and tells you when an update is ready.\n\nUpdates keep each app's own settings. Removing an app deletes its folder.\n\nGarlic Store updates itself from here too.",
-  "changes": "Press X on the home screen to see the store's own history: every major update and each new look.",
+  "changes": "Games can now go straight into your Ports menu when they are installed, and removing them takes them out again.",
   "history": [
     {
       "label": "1.0.0",

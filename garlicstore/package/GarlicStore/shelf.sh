@@ -2,8 +2,9 @@
 # Garlic Store helper: downloads and file work for the store app (garlicstore runs it in the background).
 #   shelf.sh fetch URL OUT                     download one file
 #   shelf.sh getlist LISTFILE                  download "URL OUT" lines (icons, screenshots)
-#   shelf.sh install URL SHA256 FOLDER VERSION download an app zip, check it, unpack it into App/FOLDER
-#   shelf.sh remove FOLDER                     delete App/FOLDER
+#   shelf.sh install URL SHA256 FOLDER VERSION download an app zip, check it, unpack it into App/FOLDER,
+#                                              then run its on_install.sh if it has one
+#   shelf.sh remove FOLDER                     run its on_remove.sh if it has one, delete App/FOLDER
 #   shelf.sh sizes                             write the size of every App folder to cache/sizes.txt
 # Progress for the screen goes into cache/status.txt.
 cd "$(dirname "$0")" || exit 1
@@ -76,12 +77,16 @@ install)
     cp -rf "cache/stage/$folder/." "$dest/" || { rm -rf cache/stage; status "Copying failed. Is the SD card full?"; exit 6; }
     echo "$ver" > "$dest/.shelf_version"
     rm -rf cache/stage
+    # An app can bring a script that finishes its installation (a game puts itself in the Ports menu, say).
+    if [ -f "$dest/on_install.sh" ]; then (cd "$dest" && sh ./on_install.sh) || echo "shelf: on_install.sh of $folder failed"; fi
     sync
     status "Done" ;;
 remove)
     check_folder "$2"
     [ "$(cd "$APPS/$2" 2>/dev/null && pwd)" = "$(pwd)" ] && { status "Garlic Store can't remove itself"; exit 2; }
     [ -d "$APPS/$2" ] || exit 0
+    # What on_install.sh put elsewhere is taken away again.
+    if [ -f "$APPS/$2/on_remove.sh" ]; then (cd "$APPS/$2" && sh ./on_remove.sh) || echo "shelf: on_remove.sh of $2 failed"; fi
     rm -rf "$APPS/$2" || { status "Couldn't remove App/$2"; exit 1; }
     sync ;;
 sizes)

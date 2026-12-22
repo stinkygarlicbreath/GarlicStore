@@ -11,7 +11,7 @@ A small app store for the **Miyoo Mini / Mini Plus** running **OnionOS**.
 ### <img src="apps/GarlicStore/icon.png" width="36" height="36" align="center" alt=""> Garlic Store
 
 This store: get, update and remove apps over Wi-Fi  
-*Tools · v1.2.3 · by wariobro* · [Download](https://github.com/stinkygarlicbreath/GarlicStore/releases/download/GarlicStore-v1.2.3/GarlicStore-1.2.3.zip)
+*Tools · v1.2.4 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/GarlicStore-1.2.4.zip)
 
 <p>
   <img src="apps/GarlicStore/screenshot-1.png" width="270" alt="Garlic Store screenshot 1">
@@ -57,7 +57,7 @@ Comic, zine and manga reader
 ### <img src="apps/CaptainClaw/icon.png" width="36" height="36" align="center" alt=""> Captain Claw
 
 Play the 1997 PC platformer from your own copy  
-*Games · v1.0.2 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/CaptainClaw-1.0.2.zip)
+*Games · v1.0.3 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/CaptainClaw-1.0.3.zip)
 
 <p>
   <img src="apps/CaptainClaw/screenshot-1.png" width="270" alt="Captain Claw screenshot 1">
@@ -101,6 +101,12 @@ Its music is played with a reduced copy of the FluidR3 GM sound set (MIT) throug
 3. Refresh the screenshots on the GitHub page: `python3 tools/readme_apps.py`
 4. Publish the release: `python3 tools/publish_releases.py` (needs `gh auth login` as the repo owner). It attaches the zip to a GitHub release and points `store.json` at it, so GitHub counts the downloads.
 5. Commit and push `store.json`, `README.md` (and the zip in `downloads/`).
+
+### Games in the Ports menu
+
+If a package has an `on_install.sh`, Garlic Store (1.2.4 and later) runs it right after copying the app, inside the app's
+folder; `on_remove.sh` runs before the app is deleted. Captain Claw uses them to add its shortcut to OnionOS's Ports menu
+and to leave the Apps menu (it renames its `config.json` to `config.hidden.json` and creates a file named `in_ports`).
 
 ## Download stats
 

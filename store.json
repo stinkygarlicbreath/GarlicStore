@@ -6,12 +6,12 @@
     {
       "name": "Garlic Store",
       "folder": "GarlicStore",
-      "version": "1.2.3",
+      "version": "1.2.4",
       "category": "Tools",
       "author": "wariobro",
       "summary": "This store: get, update and remove apps over Wi-Fi",
       "description": "Garlic Store is the store you are looking at. It lists the apps on the shelf, installs them into your Apps menu and tells you when an update is ready.\n\nUpdates keep each app's own settings. Removing an app deletes its folder.\n\nGarlic Store updates itself from here too.",
-      "changes": "Press X on the home screen to see the store's own history: every major update and each new look.",
+      "changes": "Games can now go straight into your Ports menu when they are installed, and removing them takes them out again.",
       "history": [
         {
           "label": "1.0.0",
@@ -43,9 +43,9 @@
         }
       ],
       "id": "GarlicStore",
-      "size": 687722,
-      "sha256": "ebe46f0cab250766a38cccc55bd85b2572dbf61d4d9fb8586777265d535656bc",
-      "download": "https://github.com/stinkygarlicbreath/GarlicStore/releases/download/GarlicStore-v1.2.3/GarlicStore-1.2.3.zip",
+      "size": 729583,
+      "sha256": "b265e2f44dfd17d27bce2929f010dfc7738470f445561597026e7c05f0c63c98",
+      "download": "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/GarlicStore-1.2.4.zip",
       "icon": "apps/GarlicStore/icon.png",
       "screenshots": [
         "apps/GarlicStore/screenshot-1.png",
@@ -118,16 +118,16 @@
     {
       "name": "Captain Claw",
       "folder": "CaptainClaw",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "category": "Games",
       "author": "wariobro",
       "summary": "Play the 1997 PC platformer from your own copy",
-      "description": "Turns your own copy of the 1997 Windows game Captain Claw into a program for the Miyoo, on the Miyoo itself. There is no game in this download: you add the files.\n\nWhat you need: copy CLAW.EXE (version 1.4.4.4, the updated one that Claw fans use) and CLAW.REZ into App/CaptainClaw/Game on the SD card, then start the app. The first start takes a few seconds to get the game ready.\n\nMovies (optional): copy CLAW.FEC from the game's CD, or CLAW0.VOB to CLAW8.VOB from the DVD version, to the same folder.\n\nMade for the Miyoo: all 14 levels, music, a bigger score and health display, buttons you can change in Options, player names, fan-made levels (.WWD), and MENU saves your spot so you can jump right back in. Hold A to skip a movie.\n\nYour progress is in the Game folder too: removing the app deletes that folder, so keep a copy of it.\n\nUnofficial fan project, not made or approved by Monolith Productions or any other owner of Captain Claw.",
-      "changes": "New icon.",
+      "description": "Turns your own copy of the 1997 Windows game Captain Claw into a program for the Miyoo, on the Miyoo itself. There is no game in this download: you add the files.\n\nWhat you need: copy CLAW.EXE (version 1.4.4.4, the updated one that Claw fans use) and CLAW.REZ into App/CaptainClaw/Game on the SD card, then start Captain Claw (1997) from your Ports menu. The first start takes a few seconds to get the game ready.\n\nMovies (optional): copy CLAW.FEC from the game's CD, or CLAW0.VOB to CLAW8.VOB from the DVD version, to the same folder.\n\nMade for the Miyoo: all 14 levels, music, a bigger score and health display, buttons you can change in Options, player names, fan-made levels (.WWD), and MENU saves your spot so you can jump right back in. Hold A to skip a movie.\n\nYour progress is in the Game folder too: removing the app deletes that folder, so keep a copy of it.\n\nUnofficial fan project, not made or approved by Monolith Productions or any other owner of Captain Claw.",
+      "changes": "It now goes into your Ports menu, as Captain Claw (1997). Needs Garlic Store 1.2.4 to move there right away; with an older store it moves the first time you start it.",
       "id": "CaptainClaw",
-      "size": 14420849,
-      "sha256": "e2b04e5b7146d839881039769ffe1ca52b0206563d0416671c8f9382cc372735",
-      "download": "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/CaptainClaw-1.0.2.zip",
+      "size": 14521163,
+      "sha256": "8592b0dfacbee454213376adce60b7ac66dea3bef5574b7310e4fdc7fa117b1e",
+      "download": "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/CaptainClaw-1.0.3.zip",
       "icon": "apps/CaptainClaw/icon.png",
       "screenshots": [
         "apps/CaptainClaw/screenshot-1.png",

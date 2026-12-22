@@ -26,7 +26,7 @@
 #include <strings.h>
 #include <linux/input.h>
 
-#define APP_VERSION "1.2.3"
+#define APP_VERSION "1.2.4"
 #define SELF_FOLDER "GarlicStore"
 #define DEFAULT_URL "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/store.json"
 #define URL_FILE "store_url.txt"
@@ -570,6 +570,10 @@ static void locals_scan(void)
         l->kb = -1;
         snprintf(p, sizeof p, "%s/%s/config.json", apps_dir(), de->d_name);
         char *cfg = read_all(p);
+        if (!cfg) {     /* a game that moved itself to the Ports menu keeps its config.json under this name */
+            snprintf(p, sizeof p, "%s/%s/config.hidden.json", apps_dir(), de->d_name);
+            cfg = read_all(p);
+        }
         char icon[300] = "";
         if (cfg) {
             if (!cfg_str(cfg, "label", l->label, sizeof l->label)) l->label[0] = 0;
@@ -1594,7 +1598,11 @@ static void after_job(App *a)
             if (e->self) {
                 snprintf(a->result_text, sizeof a->result_text, "Garlic Store v%s is ready. It will restart now.", e->version);
                 a->result_restart = true;
-            } else snprintf(a->result_text, sizeof a->result_text, "%s v%s is in your Apps menu.", e->name, e->version);
+            } else {
+                char port[600];
+                snprintf(port, sizeof port, "%s/%s/in_ports", apps_dir(), e->folder);
+                snprintf(a->result_text, sizeof a->result_text, "%s v%s is in your %s menu.", e->name, e->version, exists(port) ? "Ports" : "Apps");
+            }
         } else if (rc == 143 || rc == 99) {
             a->modal = M_NONE; toast(a, "Download cancelled");
         } else {
