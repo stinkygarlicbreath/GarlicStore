@@ -1,0 +1,10 @@
+{
+  "name": "Captain Claw",
+  "folder": "CaptainClaw",
+  "version": "1.0.0",
+  "category": "Games",
+  "author": "newkid",
+  "summary": "Play the 1997 PC platformer from your own copy",
+  "description": "Turns your own copy of the 1997 Windows game Captain Claw into a program for the Miyoo, on the Miyoo itself. There is no game in this download: you add the files.\n\nWhat you need: copy CLAW.EXE (version 1.4.4.4, the updated one that Claw fans use) and CLAW.REZ into App/CaptainClaw/Game on the SD card, then start the app. The first start takes a few seconds to get the game ready.\n\nMovies (optional): copy CLAW.FEC from the game's CD, or CLAW0.VOB to CLAW8.VOB from the DVD version, to the same folder.\n\nMade for the Miyoo: all 14 levels, music, a bigger score and health display, buttons you can change in Options, player names, fan-made levels (.WWD), and MENU saves your spot so you can jump right back in. Hold A to skip a movie.\n\nYour progress is in the Game folder too: removing the app deletes that folder, so keep a copy of it.\n\nUnofficial fan project, not made or approved by Monolith Productions or any other owner of Captain Claw.",
+  "changes": "First release."
+}

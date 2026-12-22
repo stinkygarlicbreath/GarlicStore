@@ -26,6 +26,13 @@ Leonida Map's zip holds only the app. Its map, pins and photos come from
 time the app starts (`tools/setup_data.sh`), for personal use. They are not in this repository. Leonida Map is
 unofficial and not affiliated with Rockstar Games or Take-Two Interactive.
 
+## Captain Claw and the game files
+
+Captain Claw's zip holds only the app: a converter that turns a person's own `CLAW.EXE` (version 1.4.4.4) into Miyoo
+code on the Miyoo itself, and our screen, sound, music and movie code. No part of the game is in it or in this
+repository. It is an unofficial fan project, not affiliated with Monolith Productions or any other owner of the game.
+Its music is played with a reduced copy of the FluidR3 GM sound set (MIT) through TinySoundFont (MIT).
+
 ## Adding or updating an app
 
 1. Add `apps/<id>/app.json` (name, folder, version, category, summary, description, changes), `icon.png` and `screenshot-N.png` (640×480), and list the id in `apps/order.json`.
