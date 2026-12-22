@@ -31,9 +31,9 @@ function card(app) {
     }
     body.append(s);
   }
-  if (app.changes) body.append(el("p", "changes", "New in " + app.version + ": " + app.changes));
+  if (app.changes) body.append(el("p", "changes", "Fresh in " + app.version + ": " + app.changes));
   const act = el("div", "actions");
-  const a = el("a", "btn", "Download " + app.name); a.href = app.download;
+  const a = el("a", "btn", "Grab-a " + app.name); a.href = app.download;
   act.append(a);
   act.append(el("span", "small", "Unzip into App/ on the SD card  ·  installs as App/" + app.folder));
   body.append(act);
@@ -54,7 +54,7 @@ fetch("store.json", { cache: "no-cache" })
     for (const app of store.apps) box.append(card(app));
     loadStats(store.apps);
   })
-  .catch(() => { document.getElementById("apps").textContent = "Couldn't load the app list. Try reloading the page."; });
+  .catch(() => { document.getElementById("apps").textContent = "WAH! The app list won't load. Reload the page!"; });
 
 // Download panels: GitHub counts every download of a release file (website button and Garlic Store on the Miyoo alike).
 // The numbers come live from GitHub's public API and are kept for 10 minutes. If they can't be loaded the panels stay hidden.

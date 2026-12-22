@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "category": "Utilities",
   "author": "wariobro",
-  "summary": "Calculator, tip & split, currency and sale prices",
-  "description": "Four money helpers in one app, built for the Miyoo's buttons.\n\nCalc: a calculator with a running tape of your last answers.\nTip & Split: pick the tip, split the bill between friends, and round up if you like.\nCurrency: convert between 160 currencies. Press START with Wi-Fi on to get today's rates; the last rates are saved for when you're offline.\nSale: work out the price after a discount, an extra discount and sales tax.\n\nL1/R1 switch tabs, SELECT shows the controls, MENU quits.",
+  "summary": "Count your money! Tips, currency and cheap deals",
+  "description": "Money, money, money! Four helpers for counting it, all on your Miyoo buttons.\n\nCalc: a calculator that keeps a tape of your last answers, so nobody cheats you.\nTip & Split: pick the tip, make your freeloader friends pay their share, round up if you must.\nCurrency: convert between 160 currencies. Press START with Wi-Fi on for today's rates; the last ones are saved for offline.\nSale: discount, extra discount and sales tax. Never pay full price!\n\nL1/R1 switch tabs, SELECT shows the controls, MENU quits.",
   "changes": "First release."
 }

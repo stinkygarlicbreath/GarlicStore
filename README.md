@@ -1,6 +1,6 @@
 # Garlic Store
 
-A small app store for the **Miyoo Mini / Mini Plus** running **OnionOS**.
+Wahaha! THE greatest little app store for the **Miyoo Mini / Mini Plus** running **OnionOS**.
 
 - **Website:** https://stinkygarlicbreath.github.io/GarlicStore/ (screenshots and download buttons)
 - **On the Miyoo:** the *Garlic Store* app lists every app here and installs, updates and removes them over Wi-Fi.
@@ -10,8 +10,8 @@ A small app store for the **Miyoo Mini / Mini Plus** running **OnionOS**.
 <!-- APPS -->
 ### <img src="apps/GarlicStore/icon.png" width="36" height="36" align="center" alt=""> Garlic Store
 
-This store: get, update and remove apps over Wi-Fi  
-*Tools · v1.2.4 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/GarlicStore-1.2.4.zip)
+THE greatest store! Get, update, trash apps  
+*Tools · v1.3.0 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/GarlicStore-1.3.0.zip)
 
 <p>
   <img src="apps/GarlicStore/screenshot-1.png" width="270" alt="Garlic Store screenshot 1">
@@ -21,7 +21,7 @@ This store: get, update and remove apps over Wi-Fi
 
 ### <img src="apps/PocketChange/icon.png" width="36" height="36" align="center" alt=""> Pocket Change
 
-Calculator, tip & split, currency and sale prices  
+Count your money! Tips, currency and cheap deals  
 *Utilities · v1.0.0 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/PocketChange-1.0.0.zip)
 
 <p>
@@ -33,7 +33,7 @@ Calculator, tip & split, currency and sale prices
 
 ### <img src="apps/LeonidaMap/icon.png" width="36" height="36" align="center" alt=""> Leonida Map
 
-Unofficial GTA VI map with pins you can tick off  
+Unofficial GTA VI map. Hunt the pins, tick 'em off!  
 *Maps · v1.1.0 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/LeonidaMap-1.1.0.zip)
 
 <p>
@@ -44,7 +44,7 @@ Unofficial GTA VI map with pins you can tick off
 
 ### <img src="apps/Panels/icon.png" width="36" height="36" align="center" alt=""> Panels
 
-Comic, zine and manga reader  
+Comics and manga, for big-brain readers like me  
 *Reading · v1.1.1 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/Panels-1.1.1.zip)
 
 <p>
@@ -56,7 +56,7 @@ Comic, zine and manga reader
 
 ### <img src="apps/CaptainClaw/icon.png" width="36" height="36" align="center" alt=""> Captain Claw
 
-Play the 1997 PC platformer from your own copy  
+Bring your own 1997 pirate cat game, matey-a!  
 *Games · v1.0.3 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/CaptainClaw-1.0.3.zip)
 
 <p>

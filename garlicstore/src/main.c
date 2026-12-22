@@ -26,7 +26,7 @@
 #include <strings.h>
 #include <linux/input.h>
 
-#define APP_VERSION "1.2.5"
+#define APP_VERSION "1.3.0"
 #define SELF_FOLDER "GarlicStore"
 #define DEFAULT_URL "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/store.json"
 #define URL_FILE "store_url.txt"
@@ -491,8 +491,8 @@ static void begin_install(App *a, int i)
 {
     Entry *e = &g_apps[i];
     if (g_job.kind == JOB_REFRESH || g_job.kind == JOB_ASSETS) job_cancel();
-    if (g_job.kind) { toast(a, "Please wait a moment..."); return; }
-    if (!job_start(JOB_INSTALL, i, "install", e->url, e->sha, e->folder, e->version)) { toast(a, "Could not start the download."); return; }
+    if (g_job.kind) { toast(a, "Wait-a! I am busy!"); return; }
+    if (!job_start(JOB_INSTALL, i, "install", e->url, e->sha, e->folder, e->version)) { toast(a, "Wah! Download no start!"); return; }
     a->modal = M_PROGRESS;
 }
 
@@ -614,7 +614,7 @@ static void begin_remove(App *a)
 {
     if (g_job.kind == JOB_SIZES) g_sizes_done = false;
     if (g_job.kind == JOB_REFRESH || g_job.kind == JOB_ASSETS || g_job.kind == JOB_SIZES) job_cancel();
-    if (g_job.kind || !job_start(JOB_REMOVE, a->rm_entry, "remove", a->rm_folder, NULL, NULL, NULL)) { toast(a, "Please wait a moment..."); return; }
+    if (g_job.kind || !job_start(JOB_REMOVE, a->rm_entry, "remove", a->rm_folder, NULL, NULL, NULL)) { toast(a, "Wait-a! I am busy!"); return; }
     a->modal = M_PROGRESS;
 }
 
@@ -1094,7 +1094,7 @@ static void grid(App *a, Canvas *cv, const int *idx, int n)
 static void manage_list(App *a, Canvas *cv)
 {
     int y0 = 118;
-    if (!g_nloc) { P_text_center(cv, F_BIG, SCREEN_W / 2, 240, "No apps found on the SD card.", C_DIM); return; }
+    if (!g_nloc) { P_text_center(cv, F_BIG, SCREEN_W / 2, 240, "No apps on this card? Pathetic!", C_DIM); return; }
     int *sel = &a->sel[TAB_MANAGE], *scr = &a->scroll[TAB_MANAGE];
     if (*sel >= g_nloc) *sel = g_nloc - 1;
     if (*sel < 0) *sel = 0;
@@ -1145,14 +1145,14 @@ static void draw_home(App *a, Canvas *cv, double t)
     draw_backdrop(cv, n ? hero_get(idx[*sel], 0, 236) : NULL, 236);
     top_bar(a, cv, t);
     if (a->net == 2)
-        notice(cv, 62, a->had_cache ? "Offline, showing the saved list. START to retry." : "No connection. Turn on Wi-Fi, then press START.", C_AMBER);
+        notice(cv, 62, a->had_cache ? "No internet! Old list. START, try again!" : "No Wi-Fi, genius! Turn it on, press START.", C_AMBER);
     else if (a->net == 0 && g_job.kind == JOB_REFRESH) {
         static const char *dots[4] = { "", ".", "..", "..." };
-        char m[64]; snprintf(m, sizeof m, "Checking the store%s", dots[(int)(t * 3) % 4]);
+        char m[64]; snprintf(m, sizeof m, "Sniffing the shelves%s", dots[(int)(t * 3) % 4]);
         notice(cv, 62, m, C_FAINT);
     }
-    const char *empty = a->tab == TAB_UPDATES ? "Everything is up to date." : a->tab == TAB_INSTALLED ? "Nothing from the store yet." :
-                        a->net == 0 ? "Loading the store..." : "The store list is empty.";
+    const char *empty = a->tab == TAB_UPDATES ? "All fresh! Wahaha!" : a->tab == TAB_INSTALLED ? "Nothing yet? Cheapskate!" :
+                        a->net == 0 ? "Hold your horses..." : "Empty shelf?! WAH!";
     app_card(cv, e, empty);
     tab_bar(a, cv, 240);
     if (n) grid(a, cv, idx, n);
@@ -1203,7 +1203,7 @@ static void draw_history(App *a, Canvas *cv, double t)
     int px = 16, py = 58, pw = 224, ph = 374;
     shadow(cv, px, py, pw, ph, 20, 10, 90);
     glass(cv, px, py, pw, ph, 20, 225);
-    P_text(cv, F_SM, px + 16, py + 10, e->self ? "STORE HISTORY" : "THE STORY SO FAR", C_FAINT);
+    P_text(cv, F_SM, px + 16, py + 10, e->self ? "HOW I GOT SO GREAT" : "THE STORY, LISTEN UP", C_FAINT);
     const int step = 60, vis = 5, top = py + 54;
     int first = a->hsel - vis / 2;
     if (first > n - vis) first = n - vis;
@@ -1235,7 +1235,7 @@ static void draw_history(App *a, Canvas *cv, double t)
     } else {
         glass(cv, ix, iy, HIMG_W, HIMG_H, 16, 230);
         if (e->icon) P_img_draw(cv, e->icon, ix + (HIMG_W - ICON_S) / 2, iy + (HIMG_H - ICON_S) / 2 - 16);
-        P_text_center(cv, F_SM, ix + HIMG_W / 2, iy + HIMG_H / 2 + 40, h->path[0] ? "Loading the picture..." : "No picture from this time", C_FAINT);
+        P_text_center(cv, F_SM, ix + HIMG_W / 2, iy + HIMG_H / 2 + 40, h->path[0] ? "Picture coming-a..." : "No picture! Use-a your brain", C_FAINT);
     }
 
     /* what happened */
@@ -1265,7 +1265,7 @@ static void draw_detail(App *a, Canvas *cv, double t)
     } else {
         glass(cv, sx, sy, SHOT_W, SHOT_H, 16, 230);
         if (e->icon) P_img_draw(cv, e->icon, sx + (SHOT_W - ICON_S) / 2, sy + (SHOT_H - ICON_S) / 2);
-        else P_text_center(cv, F_UI, sx + SHOT_W / 2, sy + SHOT_H / 2 - 14, e->nshots ? "Loading pictures..." : "No pictures yet", C_DIM);
+        else P_text_center(cv, F_UI, sx + SHOT_W / 2, sy + SHOT_H / 2 - 14, e->nshots ? "Pictures coming-a..." : "No pictures. Too bad!", C_DIM);
     }
     if (e->nshots > 1) {
         int dw = 0;
@@ -1292,8 +1292,8 @@ static void draw_detail(App *a, Canvas *cv, double t)
     switch (e->state) {
     case ST_NONE: snprintf(st, sizeof st, "Not installed"); sc = C_FAINT; break;
     case ST_UPDATE: snprintf(st, sizeof st, "Update: v%s to v%s", e->inst_ver, e->version); sc = C_GOLD; break;
-    case ST_UNKNOWN: snprintf(st, sizeof st, "Older copy on your SD card"); sc = C_GOLD; break;
-    default: snprintf(st, sizeof st, "Installed, up to date"); sc = C_MINT; break;
+    case ST_UNKNOWN: snprintf(st, sizeof st, "Old junk on your SD card"); sc = C_GOLD; break;
+    default: snprintf(st, sizeof st, "Got it! Nice and fresh"); sc = C_MINT; break;
     }
     P_draw_circle(cv, rx + 5, 224, 4, sc);
     text_clip(cv, F_SM, rx + 16, 212, st, sc == C_FAINT ? C_DIM : sc, rw - 16);
@@ -1383,7 +1383,7 @@ static void draw_progress(App *a, Canvas *cv, double t)
         int lw = chip_w("B") + 8 + text_w(F_SM, "Cancel"), cx = x + (w - lw) / 2;
         cx += chip(cv, cx, y + h - 26, "B") + 8;
         P_text(cv, F_SM, cx, y + h - 38, "Cancel", C_DIM);
-    } else P_text_center(cv, F_SM, x + w / 2, y + h - 38, "Please don't turn off the device", C_FAINT);
+    } else P_text_center(cv, F_SM, x + w / 2, y + h - 38, "Touch that power and WAH!", C_FAINT);
 }
 
 static void draw_result(App *a, Canvas *cv)
@@ -1413,9 +1413,9 @@ static void draw_confirm(App *a, Canvas *cv)
     char t[96]; snprintf(t, sizeof t, "Remove %s?", a->rm_label);
     text_clip(cv, F_BIG, x + 124, y + 26, t, C_TEXT, w - 148);
     char m[240];
-    if (!strcmp(a->rm_folder, "ClaudeAgent")) snprintf(m, sizeof m, "This deletes App/%s. Claude won't be able to reach this Miyoo until it's installed again.", a->rm_folder);
-    else if (a->rm_system) snprintf(m, sizeof m, "This deletes App/%s. It came with RedOnion, so an update may bring it back.", a->rm_folder);
-    else snprintf(m, sizeof m, "This deletes App/%s, with its settings and saved data.", a->rm_folder);
+    if (!strcmp(a->rm_folder, "ClaudeAgent")) snprintf(m, sizeof m, "WAH, careful! This deletes App/%s. Claude won't be able to reach this Miyoo until it's installed again.", a->rm_folder);
+    else if (a->rm_system) snprintf(m, sizeof m, "Wah! Deletes App/%s. RedOnion brought it, an update may bring it back.", a->rm_folder);
+    else snprintf(m, sizeof m, "Gone for good: App/%s, its settings AND saves!", a->rm_folder);
     int n = wrap(F_SM, m, w - 148, 0);
     for (int i = 0; i < n && i < 3; i++) P_text(cv, F_SM, x + 124, y + 66 + i * F_SM->line_h, g_lines[i], C_DIM);
     int bw = 200, gap = 16, bx = x + w / 2 - bw - gap / 2, by = y + h - 62;
@@ -1431,16 +1431,16 @@ static void draw_help(Canvas *cv)
     P_text(cv, F_BIG, x + 64, y + 18, "Garlic Store", C_TEXT);
     P_text_right(cv, F_SM, x + w - 28, y + 26, "v" APP_VERSION, C_FAINT);
     static const char *lines[][2] = {
-        { "D-PAD", "choose an app" }, { "A", "open the app's page" }, { "Y", "get or update" }, { "X", "the store's history" },
+        { "D-PAD", "pick-a your prize" }, { "A", "have a look" }, { "Y", "grab it!" }, { "X", "my glorious history" },
         { "X", "remove (app page, Manage)" }, { "L1/R1", "All, Installed, Updates, Manage" }, { "START", "check the store again" },
-        { "MENU", "quit" },
+        { "MENU", "leave (rude!)" },
     };
     for (unsigned i = 0; i < sizeof lines / sizeof lines[0]; i++) {
         int ly = y + 76 + i * 34;
         chip(cv, x + 40, ly + 13, lines[i][0]);
         text_clip(cv, F_UI, x + 150, ly, lines[i][1], C_TEXT, w - 150 - 24);
     }
-    P_text_center(cv, F_SM, x + w / 2, y + h - 36, "Manage lists every app on the SD card, store or not.", C_FAINT);
+    P_text_center(cv, F_SM, x + w / 2, y + h - 36, "Manage: every app on your card. Even junk!", C_FAINT);
 }
 
 static void bases_reset(void) { for (int i = 0; i < NBASE; i++) g_base[i].hash = 0; }
@@ -1559,7 +1559,7 @@ static void after_job(App *a)
     a->dirty = true;
     if (kind == JOB_REFRESH) {
         if (rc == 0 && store_load(STORE_CACHE)) { a->net = 1; caches_reset(); start_assets(); }
-        else { a->net = 2; if (g_napps) toast(a, "Couldn't reach the store. Showing the saved list."); }
+        else { a->net = 2; if (g_napps) toast(a, "Store no answer! Here is the old list."); }
     } else if (kind == JOB_ASSETS) {
         load_images();
         caches_reset();
@@ -1569,7 +1569,7 @@ static void after_job(App *a)
         if (kind == JOB_REMOVE) {
             scan_installed(); locals_scan();
             a->modal = M_NONE;
-            if (rc == 0) toast(a, "%s removed", a->rm_label); else toast(a, "Couldn't remove %s", a->rm_label);
+            if (rc == 0) toast(a, "%s? GONE!", a->rm_label); else toast(a, "WAH! %s won't budge", a->rm_label);
             if (a->view == V_DETAIL && a->tab != TAB_ALL && !in_tab(&g_apps[a->cur], a->tab)) a->view = V_LIST;
             if (!g_job.kind && a->net == 1) start_assets();
             return;
@@ -1582,24 +1582,24 @@ static void after_job(App *a)
         a->modal = M_RESULT; a->result_restart = false;
         if (kind == JOB_REMOVE) {
             a->modal = M_NONE;
-            if (rc == 0) toast(a, "%s removed", e->name); else toast(a, "Couldn't remove %s", e->name);
+            if (rc == 0) toast(a, "%s? GONE!", e->name); else toast(a, "WAH! %s won't budge", e->name);
         } else if (rc == 0) {
             a->result_ok = true;
-            snprintf(a->result_title, sizeof a->result_title, was_update ? "Updated!" : "Installed!");
+            snprintf(a->result_title, sizeof a->result_title, was_update ? "Fresh-a! Wahaha!" : "It's-a yours! Wahaha!");
             if (e->self) {
-                snprintf(a->result_text, sizeof a->result_text, "Garlic Store v%s is ready. It will restart now.", e->version);
+                snprintf(a->result_text, sizeof a->result_text, "Garlic Store v%s! Even greater! Restarting.", e->version);
                 a->result_restart = true;
             } else {
                 char port[600];
                 snprintf(port, sizeof port, "%s/%s/in_ports", apps_dir(), e->folder);
-                snprintf(a->result_text, sizeof a->result_text, "%s v%s is in your %s menu.", e->name, e->version, exists(port) ? "Ports" : "Apps");
+                snprintf(a->result_text, sizeof a->result_text, "%s v%s is in your %s menu. Enjoy-a!", e->name, e->version, exists(port) ? "Ports" : "Apps");
             }
         } else if (rc == 143 || rc == 99) {
-            a->modal = M_NONE; toast(a, "Download cancelled");
+            a->modal = M_NONE; toast(a, "Quitter! Download stopped");
         } else {
             a->result_ok = false;
-            snprintf(a->result_title, sizeof a->result_title, "Didn't work");
-            snprintf(a->result_text, sizeof a->result_text, "%s", st[0] ? st : "Something went wrong. Check Wi-Fi and try again.");
+            snprintf(a->result_title, sizeof a->result_title, "WAH! No good!");
+            snprintf(a->result_text, sizeof a->result_text, "%s", st[0] ? st : "Something broke! Check the Wi-Fi, try again!");
         }
         if (!g_job.kind && a->net == 1) start_assets();
     }
@@ -1616,7 +1616,7 @@ static void handle_input(App *a, Input *in)
         char st[64]; job_status_text(st, sizeof st);
         if (in->pressed[B_B] && g_job.kind == JOB_INSTALL && (!st[0] || !strncmp(st, "Downloading", 11))) {
             job_cancel(); unlink(DL_FILE);
-            a->modal = M_NONE; toast(a, "Download cancelled");
+            a->modal = M_NONE; toast(a, "Quitter! Download stopped");
         }
         return;
     }
@@ -1648,7 +1648,7 @@ static void handle_input(App *a, Input *in)
         if (in->pressed[B_B]) { a->view = V_LIST; return; }
         if (in->pressed[B_Y]) {
             if (e->nhist) { a->view = V_HISTORY; a->hsel = 0; a->hist_back = V_DETAIL; }
-            else toast(a, "No history for this app yet");
+            else toast(a, "No story yet, nosy!");
             return;
         }
         if (rep(in, B_DOWN)) a->dscroll++;
@@ -1665,7 +1665,7 @@ static void handle_input(App *a, Input *in)
         int self = -1;
         for (int i = 0; i < g_napps; i++) if (g_apps[i].self) self = i;
         if (self >= 0 && g_apps[self].nhist) { a->cur = self; a->view = V_HISTORY; a->hsel = 0; a->hist_back = V_LIST; }
-        else toast(a, "The store's history isn't loaded yet");
+        else toast(a, "Wait-a! My story is loading");
         return;
     }
     if (a->tab == TAB_MANAGE) {
@@ -1677,7 +1677,7 @@ static void handle_input(App *a, Input *in)
         if (rep(in, B_LEFT) || rep(in, B_L2)) { *sel -= MROWS; if (*sel < 0) *sel = 0; }
         if (in->pressed[B_X] || in->pressed[B_A]) {
             Local *l = &g_loc[*sel];
-            if (l->self) toast(a, "Garlic Store can't remove itself");
+            if (l->self) toast(a, "Remove ME? No way-a!");
             else { remove_target_local(a, l); a->modal = M_CONFIRM_REMOVE; }
         }
         return;
@@ -1693,7 +1693,7 @@ static void handle_input(App *a, Input *in)
     if (in->pressed[B_A]) { a->cur = idx[*sel]; a->view = V_DETAIL; a->dscroll = 0; a->shot = 0; }
     if (in->pressed[B_Y]) {
         a->cur = idx[*sel];
-        if (g_apps[a->cur].state == ST_OK) toast(a, "%s is up to date", g_apps[a->cur].name);
+        if (g_apps[a->cur].state == ST_OK) toast(a, "%s is fresh already!", g_apps[a->cur].name);
         else begin_install(a, a->cur);
     }
 }

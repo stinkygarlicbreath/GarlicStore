@@ -1,12 +1,12 @@
 {
   "name": "Garlic Store",
   "folder": "GarlicStore",
-  "version": "1.2.5",
+  "version": "1.3.0",
   "category": "Tools",
   "author": "wariobro",
-  "summary": "This store: get, update and remove apps over Wi-Fi",
-  "description": "Garlic Store is the store you are looking at. It lists the apps on the shelf, installs them into your Apps menu and tells you when an update is ready.\n\nUpdates keep each app's own settings. Removing an app deletes its folder.\n\nGarlic Store updates itself from here too.",
-  "changes": "The blurred glass background is smooth now, with no more blocky pixels or banding.",
+  "summary": "THE greatest store! Get, update, trash apps",
+  "description": "Wahaha! You found Garlic Store, the best store on your whole Miyoo! Every app on my shelf goes straight into your Apps menu, and I tell you when there's an update. No need to thank me!\n\nUpdating keeps each app's settings. Removing an app deletes its folder, so think first, eh?\n\nI even update myself. That's how great I am!",
+  "changes": "Now with 100% more ME! The whole store talks-a my way. Wahaha!",
   "history": [
     {
       "label": "1.0.0",

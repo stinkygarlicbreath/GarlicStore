@@ -43,12 +43,12 @@ get() { # URL OUT TIMEOUT
     rc=$?; rm -f "$2.part"; return $rc
 }
 check_folder() {
-    case "$1" in ""|.*|*/*|*" "*) status "Bad folder name in the store list"; exit 2;; esac
+    case "$1" in ""|.*|*/*|*" "*) status "Wah! Bad folder name in the list"; exit 2;; esac
 }
 
 case "$1" in
 fetch)
-    get "$2" "$3" 25 || { status "No connection"; exit 1; } ;;
+    get "$2" "$3" 25 || { status "No Wi-Fi, genius!"; exit 1; } ;;
 getlist)
     while read -r url out; do
         [ -n "$url" ] && [ -n "$out" ] || continue
@@ -59,28 +59,28 @@ install)
     check_folder "$folder"
     rm -rf cache/stage cache/dl.zip
     status "Downloading"
-    fetch -sSfL $CA --connect-timeout 15 -m 1800 -o cache/dl.zip "$url" || { rm -f cache/dl.zip; status "Download failed. Check your Wi-Fi and try again."; exit 1; }
-    status "Checking"
+    fetch -sSfL $CA --connect-timeout 15 -m 1800 -o cache/dl.zip "$url" || { rm -f cache/dl.zip; status "WAH! Download flopped. Check Wi-Fi, retry!"; exit 1; }
+    status "Checking for cheaters"
     got=$(sha256sum cache/dl.zip | cut -d' ' -f1)
-    [ "$got" = "$sum" ] || { rm -f cache/dl.zip; status "The download was damaged. Please try again."; exit 3; }
-    status "Unpacking"
+    [ "$got" = "$sum" ] || { rm -f cache/dl.zip; status "Download came busted! Try again."; exit 3; }
+    status "Unpacking my loot"
     mkdir -p cache/stage
-    unzip -o -q cache/dl.zip -d cache/stage || { rm -rf cache/stage cache/dl.zip; status "Couldn't unpack the app. Is the SD card full?"; exit 4; }
+    unzip -o -q cache/dl.zip -d cache/stage || { rm -rf cache/stage cache/dl.zip; status "Can't unpack! SD card stuffed full?"; exit 4; }
     rm -f cache/dl.zip
-    [ -f "cache/stage/$folder/launch.sh" ] || { rm -rf cache/stage; status "This download isn't a Miyoo app (no launch.sh)."; exit 5; }
-    status "Copying"
+    [ -f "cache/stage/$folder/launch.sh" ] || { rm -rf cache/stage; status "No launch.sh! This is not a Miyoo app!"; exit 5; }
+    status "Copying, wait-a"
     dest="$APPS/$folder"
     mkdir -p "$dest" || { status "Couldn't create App/$folder"; exit 6; }
     # Updating Garlic Store itself: move the running program aside instead of writing over it.
     if [ "$(cd "$dest" && pwd)" = "$(pwd)" ] && [ -f garlicstore ]; then mv -f garlicstore garlicstore.old; fi
     # Copy over the old version; files the app made itself (settings, saves) stay.
-    cp -rf "cache/stage/$folder/." "$dest/" || { rm -rf cache/stage; status "Copying failed. Is the SD card full?"; exit 6; }
+    cp -rf "cache/stage/$folder/." "$dest/" || { rm -rf cache/stage; status "Copy flopped! SD card stuffed full?"; exit 6; }
     echo "$ver" > "$dest/.shelf_version"
     rm -rf cache/stage
     # An app can bring a script that finishes its installation (a game puts itself in the Ports menu, say).
     if [ -f "$dest/on_install.sh" ]; then (cd "$dest" && sh ./on_install.sh) || echo "shelf: on_install.sh of $folder failed"; fi
     sync
-    status "Done" ;;
+    status "Done! Wahaha!" ;;
 remove)
     check_folder "$2"
     [ "$(cd "$APPS/$2" 2>/dev/null && pwd)" = "$(pwd)" ] && { status "Garlic Store can't remove itself"; exit 2; }
