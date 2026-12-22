@@ -57,7 +57,7 @@ Comic, zine and manga reader
 ### <img src="apps/CaptainClaw/icon.png" width="36" height="36" align="center" alt=""> Captain Claw
 
 Play the 1997 PC platformer from your own copy  
-*Games · v1.0.1 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/CaptainClaw-1.0.1.zip)
+*Games · v1.0.2 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/CaptainClaw-1.0.2.zip)
 
 <p>
   <img src="apps/CaptainClaw/screenshot-1.png" width="270" alt="Captain Claw screenshot 1">
