@@ -64,6 +64,15 @@ Bring your own 1997 pirate cat game, matey-a!
   <img src="apps/CaptainClaw/screenshot-2.png" width="270" alt="Captain Claw screenshot 2">
   <img src="apps/CaptainClaw/screenshot-3.png" width="270" alt="Captain Claw screenshot 3">
 </p>
+
+### <img src="apps/VampireSurvivors/icon.png" width="36" height="36" align="center" alt=""> Vampire Survivors
+
+TEST VERSION! Bring your own bats!  
+*Games · v0.9.0 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/VampireSurvivors-0.9.0.zip)
+
+<p>
+
+</p>
 <!-- /APPS -->
 
 ## Install Garlic Store
@@ -93,6 +102,13 @@ Captain Claw's zip holds only the app: a converter that turns a person's own `CL
 code on the Miyoo itself, and our screen, sound, music and movie code. No part of the game is in the download (one
 screenshot here shows it running). It is an unofficial fan project, not affiliated with Monolith Productions or any other owner of the game.
 Its music is played with a reduced copy of the FluidR3 GM sound set (MIT) through TinySoundFont (MIT).
+
+## Vampire Survivors and the game files
+
+Vampire Survivors' zip holds only the app: the program, and a converter that turns a person's own copy of the game (Steam's
+`old-engine` version) into what the Miyoo needs, on the Miyoo itself. No part of the game is in the download. The program is
+based on an open-source rebuild (MIT); its notices are in the app's `licenses` folder. It is an unofficial fan project, not
+affiliated with poncle.
 
 ## Adding or updating an app
 

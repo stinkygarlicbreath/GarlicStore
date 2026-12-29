@@ -1,0 +1,10 @@
+{
+  "name": "Vampire Survivors",
+  "folder": "VampireSurvivors",
+  "version": "0.9.0",
+  "category": "Games",
+  "author": "wariobro",
+  "summary": "TEST VERSION! Bring your own bats!",
+  "description": "TEST VERSION: this has not been tried with a full copy of the game yet. It might flop-a! Wait for 1.0 if you want no surprises.\n\nTurns YOUR copy of Vampire Survivors into a game for the Miyoo Mini Plus, right on the Miyoo. There is NO game in this download: you bring the files!\n\nWhat you need: the game on Steam. In its Properties, under Betas, pick old-engine (code PhaserVersion2023 if it isn't in the list). It's free if you own the game. Copy the whole Vampire Survivors folder into App/VampireSurvivors/Game on the SD card, then start Vampire Survivors from your Ports menu. DLC you own in that folder comes along too.\n\nFirst start takes a LONG time, so plug in the charger! Switch off halfway and it goes on where it was.\n\nBig menus, co-op with a second Miyoo over Wi-Fi, and MENU saves your run. Finish a saved run before you update!\n\nYour progress lives in App/VampireSurvivors/gamedata/SaveData: remove the app and it's GONE, so keep a copy! Japanese and Chinese miss many letters.\n\nUnofficial fan project, not made or approved by poncle.",
+  "changes": "First test version. Not tried with a full copy of the game yet!"
+}
