@@ -138,18 +138,21 @@
     {
       "name": "Vampire Survivors",
       "folder": "VampireSurvivors",
-      "version": "0.9.2",
+      "version": "0.9.3",
       "category": "Games",
       "author": "wariobro",
-      "summary": "Bring your own bats! Garlic sold separately!",
-      "description": "Turns YOUR copy of Vampire Survivors into a game for the Miyoo Mini Plus, right on the Miyoo. There is NO game in this download: you bring the files!\n\nWhat you need: the game on Steam. In its Properties, under Betas, pick old-engine (code PhaserVersion2023 if it isn't in the list). It's free if you own the game. Copy the whole Vampire Survivors folder into App/VampireSurvivors/Game on the SD card, then start Vampire Survivors from your Ports menu. DLC you own in that folder comes along too.\n\nFirst start takes a LONG time, so plug in the charger! Switch off halfway and it goes on where it was.\n\nBrand-new and early: it hasn't been tried with a full copy of the game yet, so it might flop-a!\n\nBig menus, co-op with a second Miyoo over Wi-Fi, and MENU saves your run. Finish a saved run before you update!\n\nYour progress lives in App/VampireSurvivors/gamedata/SaveData: remove the app and it's GONE, so keep a copy! Japanese and Chinese miss many letters.\n\nUnofficial fan project, not made or approved by poncle.",
-      "changes": "No more PIN: open to everybody! Still an early version.",
+      "summary": "You need your own PC copy from Steam. No game inside!",
+      "description": "YOU NEED: your own copy of Vampire Survivors on Steam, a computer, about 1 GB free on the SD card, and your charger. There is NO game in this download! Phone, console and Game Pass copies won't work-a.\n\nHOW TO:\n1. On the computer, in Steam: right-click Vampire Survivors, Properties, Betas. Type the code PhaserVersion2023, then pick old-engine and let it download. It's free if you own the game. The normal version will NOT work!\n2. Properties, Installed Files, Browse: that opens the game folder.\n3. Install this app, put the SD card in the computer and copy that WHOLE folder into App/VampireSurvivors/Game. DLC you own comes along.\n4. Card back in the Miyoo, charger in, and start Vampire Survivors from your Ports menu. The first start gets everything ready. It takes a LONG time! Switch off halfway and it goes on where it was.\n\nBrand-new and early: it hasn't been tried with a full copy of the game yet, so it might flop-a!\n\nBig menus, co-op with a second Miyoo over Wi-Fi, and MENU saves your run. Finish a saved run before you update!\n\nYour progress lives in App/VampireSurvivors/gamedata/SaveData: remove the app and it's GONE, so keep a copy! Japanese and Chinese miss many letters.\n\nUnofficial fan project, not made or approved by poncle.",
+      "changes": "Now it shows you exactly what you need, step by step.",
       "id": "VampireSurvivors",
-      "size": 1985184,
-      "sha256": "0ed8b57e2c31289a9c68c9d93b1e92dcb7945450c0bd1f8aa31e79d0b3525feb",
-      "download": "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/VampireSurvivors-0.9.2.zip",
+      "size": 2092279,
+      "sha256": "34729c0709aeb1cb9abef179ac6a10784ed64c1cd0c9edc3c9c613d2ad736fc4",
+      "download": "https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/VampireSurvivors-0.9.3.zip",
       "icon": "apps/VampireSurvivors/icon.png",
-      "screenshots": []
+      "screenshots": [
+        "apps/VampireSurvivors/screenshot-1.png",
+        "apps/VampireSurvivors/screenshot-2.png"
+      ]
     }
   ]
 }

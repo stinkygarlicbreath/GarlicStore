@@ -67,11 +67,12 @@ Bring your own 1997 pirate cat game, matey-a!
 
 ### <img src="apps/VampireSurvivors/icon.png" width="36" height="36" align="center" alt=""> Vampire Survivors
 
-Bring your own bats! Garlic sold separately!  
-*Games · v0.9.2 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/VampireSurvivors-0.9.2.zip)
+You need your own PC copy from Steam. No game inside!  
+*Games · v0.9.3 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/VampireSurvivors-0.9.3.zip)
 
 <p>
-
+  <img src="apps/VampireSurvivors/screenshot-1.png" width="270" alt="Vampire Survivors screenshot 1">
+  <img src="apps/VampireSurvivors/screenshot-2.png" width="270" alt="Vampire Survivors screenshot 2">
 </p>
 <!-- /APPS -->
 
