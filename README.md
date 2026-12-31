@@ -68,7 +68,7 @@ Bring your own 1997 pirate cat game, matey-a!
 ### <img src="apps/VampireSurvivors/icon.png" width="36" height="36" align="center" alt=""> Vampire Survivors
 
 You need your own PC copy from Steam. No game inside!  
-*Games · v0.9.3 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/VampireSurvivors-0.9.3.zip)
+*Games · v0.9.4 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/VampireSurvivors-0.9.4.zip)
 
 <p>
   <img src="apps/VampireSurvivors/screenshot-1.png" width="270" alt="Vampire Survivors screenshot 1">
