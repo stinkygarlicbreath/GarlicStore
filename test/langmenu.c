@@ -30,6 +30,7 @@ typedef struct { int glyph; const char *label; } Prompt;
 #define pic ((void (*)(const char *, int, float, float, float, float, float))0x17e2e0)
 #define HOOK_DRAW 0x1bd970
 #define HOOK_NEXT 0x1c2c7c
+#define HOOK_LOAD 0x132d30
 
 static int mode, hinted, cool;
 static Cell cells[16];
@@ -85,6 +86,19 @@ static void draw(void) {
     focus((Rect){ b->x, b->y, b->w, b->h }, OVT);
 }
 
+// The game hands lang_load its own buffer 0.35 s after a pick, and copying it onto itself left it empty: every choice fell back to
+// English. Give it a copy.
+__attribute__((naked)) static void load_orig(const char *code) {
+    __asm__("push {r4, r5, r6, lr}\n movw r4, #0x8938\n ldr pc, 1f\n1: .word 0x132d38\n");
+}
+static void load(const char *code) {
+    static char buf[8];
+    int i = 0;
+    for (; code && code[i] && i < 7; i++) buf[i] = code[i];
+    buf[i] = 0;
+    load_orig(buf);
+}
+
 static int sys3(int n, int a, int b, int c) {
     register int r7 __asm__("r7") = n; register int r0 __asm__("r0") = a; register int r1 __asm__("r1") = b; register int r2 __asm__("r2") = c;
     __asm__ volatile("svc 0" : "+r"(r0) : "r"(r7), "r"(r1), "r"(r2) : "memory");
@@ -101,10 +115,11 @@ __attribute__((constructor)) static void start(void) {
     char p[256];
     int n = sys3(85, (int)"/proc/self/exe", (int)p, sizeof p);
     if (n < 3 || p[n - 1] != 's' || p[n - 2] != 'v' || p[n - 3] != '/') return;
-    const u32 *d = (const u32 *)HOOK_DRAW, *x = (const u32 *)HOOK_NEXT;
-    if (d[0] != D0 || d[1] != D1 || d[2] != D2 || x[0] != X0 || x[1] != X1 || x[2] != X2) return;
+    const u32 *d = (const u32 *)HOOK_DRAW, *x = (const u32 *)HOOK_NEXT, *l = (const u32 *)HOOK_LOAD;
+    if (d[0] != D0 || d[1] != D1 || d[2] != D2 || x[0] != X0 || x[1] != X1 || x[2] != X2 || l[0] != L0 || l[1] != L1 || l[2] != L2) return;
     hook(HOOK_DRAW, draw);
     hook(HOOK_NEXT, enter);
+    hook(HOOK_LOAD, load);
 }
 
 void __aeabi_unwind_cpp_pr0(void) {}
