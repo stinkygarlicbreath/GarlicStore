@@ -1,7 +1,6 @@
 // Vampire Survivors on the Miyoo: pick a language from the list in Options. On the Language row A goes into the list, the d-pad
 // moves, A picks, B goes back. An add-on for the game program (LD_PRELOAD); with any other build of it, it does nothing.
 typedef unsigned u32;
-typedef struct { float x, y, w, h; } Rect;
 typedef struct { const char *frame; int cw, ch; float x, y, w, h, sc, ox, oy; int visible, interactive; u32 tint; void (*onDown)(void *); void *ctx; } Btn;
 typedef struct { int kind; const char *label, *key; float value; Btn box; } Row;
 typedef struct { Btn *go; int link; } Cell;
@@ -25,12 +24,15 @@ typedef struct { int glyph; const char *label; } Prompt;
 #define NPROMPTS I(0x7369c0)
 #define CODE ((const char *)0x2a0de0)
 #define codeAt ((const char *(*)(int))0x132f24)
-#define focus ((void (*)(Rect, float))0x16c0f0)
 #define rect ((void (*)(int, int, int, int, u32))0xccdb4)
 #define pic ((void (*)(const char *, int, float, float, float, float, float))0x17e2e0)
 #define HOOK_DRAW 0x1bd970
 #define HOOK_NEXT 0x1c2c7c
 #define HOOK_LOAD 0x132d30
+#define HOOK_OPTS 0x21268c
+#define native ((const char *(*)(const char *))0x132f7c)
+#define text ((void (*)(const char *, u32, float, float, float, float))0x17f754)   // left aligned: x, y, size, y origin
+#define GOLD 0xff4ec1f2
 
 static int mode, hinted, cool;
 static Cell cells[16];
@@ -54,13 +56,13 @@ static void leave(void) {
     hinted = 1;
 }
 static void enter(void *ctx) {
-    int n = NLANGS, h = (n + 1) / 2, c = current();
+    int n = NLANGS, c = current();
     (void)ctx;
     if (mode || cool || !ACTIVE || !GRIDMADE || n < 2 || n > 16) return;
     for (int i = 0; i < 16; i++) cells[i] = CELLS[i];
     grid = *GRID, sel = SEL, cancel = ONCANCEL;
     for (int i = 0; i < 16; i++) CELLS[i].go = i < n ? &LANGS[i] : 0, CELLS[i].link = 0;
-    GRID->w = 2, GRID->h = h, GRID->wrap = 0, GRID->cx = c % 2, GRID->cy = c / 2, GRID->on = 1;
+    GRID->w = 1, GRID->h = n, GRID->wrap = 1, GRID->cx = 0, GRID->cy = c, GRID->on = 1;
     GRID->cur = GRID->prev = &LANGS[c], GRID->onLeft = GRID->onRight = 0;
     SEL = &LANGS[c], ONCANCEL = leave;   // leave after A is set while drawing: this very press still runs it
     mode = 1, cool = 12;
@@ -81,13 +83,36 @@ static void draw(void) {
     ONSUBMIT = leave;
     if (english()) hints("Use this language", "Back to options"); else hints("vui_select", "vui_back");
     rect(14, 64, 420, 424, 0x99000000);
-    Btn *c = &LANGS[current()], *b = SEL;
-    pic("yes16.png", -1, c->x + c->w - 12, c->y + 0.5f * c->h, 0.5f, 0.5f, 1.25f);
-    focus((Rect){ b->x, b->y, b->w, b->h }, OVT);
 }
 
 // The game hands lang_load its own buffer 0.35 s after a pick, and copying it onto itself left it empty: every choice fell back to
 // English. Give it a copy.
+// The languages as one plain list, like the settings on the left, in place of the small boxes.
+__attribute__((naked)) static void opts_orig(void) {
+    __asm__("push {r4, r5, r6, r7, r8, sb, sl, fp, lr}\n movw sl, #0x58e8\n ldr pc, 1f\n1: .word 0x212694\n");
+}
+static void opts(void) {
+    static const char *const ARROW[8] = { "arrow_01.png", "arrow_02.png", "arrow_03.png", "arrow_04.png", "arrow_05.png", "arrow_06.png", "arrow_07.png", "arrow_08.png" };
+    int n = NLANGS;
+    if (!ACTIVE || n < 1 || n > 16) { opts_orig(); return; }
+    NLANGS = 0;
+    opts_orig();
+    NLANGS = n;
+    int cur = current();
+    float step = n <= 12 ? 26 : 312.0f / n;
+    for (int i = 0; i < n; i++) {
+        float y = 118 + i * step;
+        int on = mode && SEL == &LANGS[i];
+        const char *c = codeAt(i);
+        if (i) rect(467, (int)(y - step / 2), 235, 1, 0x7f2a6a8a);
+        if (on) {
+            rect(463, (int)(y - step / 2) + 1, 243, (int)step - 1, 0xffbe4830);
+            pic(ARROW[(unsigned)(OVT * 0.006f) & 7], -1, 497, y, 1, 0.5f, 1.75f);
+        }
+        if (c) text(native(c), i == cur ? GOLD : 0xffffffff, 501, y, n <= 12 ? 21 : 18, 0.5f);
+        if (i == cur) pic("yes16.png", -1, 687, y, 0.5f, 0.5f, 1.25f);
+    }
+}
 __attribute__((naked)) static void load_orig(const char *code) {
     __asm__("push {r4, r5, r6, lr}\n movw r4, #0x8938\n ldr pc, 1f\n1: .word 0x132d38\n");
 }
@@ -115,11 +140,12 @@ __attribute__((constructor)) static void start(void) {
     char p[256];
     int n = sys3(85, (int)"/proc/self/exe", (int)p, sizeof p);
     if (n < 3 || p[n - 1] != 's' || p[n - 2] != 'v' || p[n - 3] != '/') return;
-    const u32 *d = (const u32 *)HOOK_DRAW, *x = (const u32 *)HOOK_NEXT, *l = (const u32 *)HOOK_LOAD;
-    if (d[0] != D0 || d[1] != D1 || d[2] != D2 || x[0] != X0 || x[1] != X1 || x[2] != X2 || l[0] != L0 || l[1] != L1 || l[2] != L2) return;
+    const u32 *d = (const u32 *)HOOK_DRAW, *x = (const u32 *)HOOK_NEXT, *l = (const u32 *)HOOK_LOAD, *o = (const u32 *)HOOK_OPTS;
+    if (d[0] != D0 || d[1] != D1 || d[2] != D2 || x[0] != X0 || x[1] != X1 || x[2] != X2 || l[0] != L0 || l[1] != L1 || l[2] != L2 || o[0] != O0 || o[1] != O1 || o[2] != O2) return;
     hook(HOOK_DRAW, draw);
     hook(HOOK_NEXT, enter);
     hook(HOOK_LOAD, load);
+    hook(HOOK_OPTS, opts);
 }
 
 void __aeabi_unwind_cpp_pr0(void) {}
