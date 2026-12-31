@@ -67,8 +67,8 @@ Bring your own 1997 pirate cat game, matey-a!
 
 ### <img src="apps/VampireSurvivors/icon.png" width="36" height="36" align="center" alt=""> Vampire Survivors
 
-LOCKED test version. No PIN, no bats!  
-*Games · v0.9.1 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/VampireSurvivors-0.9.1.zip)
+Bring your own bats! Garlic sold separately!  
+*Games · v0.9.2 · by wariobro* · [Download](https://raw.githubusercontent.com/stinkygarlicbreath/GarlicStore/main/downloads/VampireSurvivors-0.9.2.zip)
 
 <p>
 
